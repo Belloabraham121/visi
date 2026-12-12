@@ -12,10 +12,10 @@ A face for your agent. Give it a feeling and tell it what your agent is doing. I
 
 ## Usage
 
-Install `visi-react` 0.2.0 from the [GitHub release](https://github.com/joshkim456/visi/releases/tag/v0.2.0). It needs React 18 or 19 and a browser with WebGL.
+[`visi-react`](https://www.npmjs.com/package/visi-react) needs React 18 or 19 and a browser with WebGL.
 
 ```sh
-npm install https://github.com/joshkim456/visi/releases/download/v0.2.0/visi-react-0.2.0.tgz
+npm install visi-react
 ```
 
 ```tsx
