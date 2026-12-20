@@ -1,0 +1,418 @@
+import { Component, useEffect, useMemo, useRef, useState } from 'react';
+import { createRoot } from 'react-dom/client';
+import { Visi, createVisi, useVisi, FEELING_NAMES, ACCENT_NAMES, ACTIVITY_NAMES, FIGURE_NAMES, HEAD_NAMES, BODY_NAMES, LOOK_TIERS } from 'visi-react';
+import { isTalking } from 'visi-core/activities.ts';
+import { FIGURES, allowed } from 'visi-core/parts/figure.ts';
+import { Studio, loadLab } from './studio.jsx';
+import './style.css';
+
+// saved heads, feelings and gestures go back into Visi before any face is made
+loadLab();
+
+// ---------- words for each button ----------
+const ACTIVITY_WORDS = {
+  idle: ['Idle', 'Resting. It breathes and blinks.'],
+  listening: ['Listening', 'Listening. It leans in and pays attention.'],
+  thinking: ['Thinking', 'Thinking. Its eyes drift while it works it out.'],
+  speaking: ['Speaking', 'Speaking. It moves as if talking. Gestures play now.'],
+  working: ['Working', 'Working. After a moment it folds into a ball.'],
+  reading: ['Reading', 'Reading. Its eyes go down to the page and drift across.'],
+  searching: ['Searching', 'Searching. Its eyes swing out and the colours swirl as it hunts.'],
+  explaining: ['Explaining', 'Explaining. It talks with its eyes to one side, at the work. Gestures play.'],
+  encouraging: ['Encouraging', 'Encouraging. It leans in close with soft wide eyes. Gestures play.'],
+  celebrating: ['Celebrating', 'Celebrating. Bright, fast colours and it stands tall. Gestures play.'],
+};
+const ACTIVITIES = ACTIVITY_NAMES.map((id) => ({ id, label: ACTIVITY_WORDS[id]?.[0] ?? id, says: ACTIVITY_WORDS[id]?.[1] ?? id, run: (v) => v.doing(id) }));
+const FEELINGS = {
+  calm: 'Calm and settled.', warm: 'Warm and friendly.', curious: 'Curious about what comes next.',
+  unsure: 'Unsure of the answer.', delighted: 'Delighted, bright and happy.', startled: 'Startled, caught by surprise.',
+  angry: 'Angry, tense and spiky.', deflated: 'Deflated after something went wrong.', docile: 'Docile, soft and gentle.',
+  disdainful: 'Disdainful, cool and unimpressed.', neutral: 'Neutral, no strong feeling.',
+  playful: 'Playful, cheeky and having fun.', proud: 'Proud, pleased with what was done.', sleepy: 'Sleepy, tired and slow.',
+  focused: 'Focused, concentrating hard.', sad: 'Sad, unhappy or sorry.',
+};
+const GESTURES = {
+  'up-nod': 'A quick upward nod.', 'hard-nod': 'A firm nod, a strong yes.', 'soft-nod': 'A gentle "mm-hm" nod.',
+  'small-beat': 'A small beat on a word.', 'eye-lead': 'Eyes move first, the head follows.', 'body-lift': 'The body lifts, taking a breath.',
+  reverse: 'A small move back.', gap: 'A short pause.', hold: 'It holds still.', take: 'A small double take.',
+  shake: 'A head shake, no.', tilt: 'A puzzled head tilt.', 'look-away': 'It looks away, thinking.',
+  glance: 'A quick glance aside.', 'lean-in': 'It leans in closer.',
+  bounce: 'Two happy hops, a small win.', wiggle: 'A loose side to side rock, playful.', 'double-nod': 'Two quick nods: yes, exactly.',
+  sigh: 'A slow breath out, sympathy.', peek: 'It leans and looks down at the work.',
+};
+
+// ---------- tuning ----------
+const STORE_KEY = 'visi-play-tunes-v1';
+const baseTune = (figure) => ({
+  head: FIGURES[figure].head,
+  body: FIGURES[figure].body,
+  spikiness: 0,
+  restingMood: 'neutral',
+  tintOn: false,
+  tint: '#3D7BFF',
+  turn: 0,
+  feelingColours: {},
+});
+const loadTunes = () => {
+  try {
+    return JSON.parse(localStorage.getItem(STORE_KEY) ?? '{}');
+  } catch {
+    return {};
+  }
+};
+const coloursOf = (t) => {
+  const c = {};
+  if (t.turn !== 0) c.turn = t.turn;
+  if (t.tintOn) c.tint = t.tint;
+  const f = Object.fromEntries(Object.entries(t.feelingColours).filter(([, v]) => v.on).map(([k, v]) => [k, [v.top, v.mid, v.bottom]]));
+  if (Object.keys(f).length) c.feelings = f;
+  return Object.keys(c).length ? c : undefined;
+};
+
+const pretty = (s) => s.replace(/-/g, ' ').replace(/^./, (c) => c.toUpperCase());
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+function Tile({ figure, tune, chosen, onPick }) {
+  const colours = coloursOf(tune);
+  const key = JSON.stringify([tune.head, tune.body, colours, tune.spikiness]);
+  const visi = useMemo(
+    () => createVisi({ head: tune.head, body: tune.body, restingMood: 'warm', followPointer: false, spikiness: tune.spikiness, ...(colours ? { colours } : {}) }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [key],
+  );
+  return (
+    <button className={`tile ${chosen ? 'on' : ''}`} onClick={() => onPick(figure)} aria-pressed={chosen} title={pretty(figure)}>
+      <span className="tile-face"><Visi key={key} visi={visi} label={`The ${figure} character`} /></span>
+      <span className="tile-name">{pretty(figure)}</span>
+    </button>
+  );
+}
+
+function Chips({ items, active, onPick, disabled = () => false }) {
+  return (
+    <div className="chips">
+      {items.map((it) => (
+        <button key={it} className={`chip ${active === it ? 'on' : ''}`} disabled={disabled(it)} onClick={() => onPick(it)}>{pretty(it)}</button>
+      ))}
+    </div>
+  );
+}
+
+/** A character's tune, with any head or body that no longer exists (or no longer fits) put back to its own. */
+function tuneFor(tunes, figure) {
+  const base = baseTune(figure);
+  const t = { ...base, ...(tunes[figure] ?? {}) };
+  const ok = HEAD_NAMES.includes(t.head) && BODY_NAMES.includes(t.body) && allowed(t.head, t.body);
+  return ok ? t : { ...t, head: base.head, body: base.body };
+}
+
+/** Shows what went wrong and a way out, instead of a blank page. */
+class Guard extends Component {
+  constructor(props) {
+    super(props);
+    this.state = { error: null };
+  }
+  static getDerivedStateFromError(error) {
+    return { error };
+  }
+  render() {
+    if (!this.state.error) return this.props.children;
+    const reset = () => {
+      localStorage.removeItem(STORE_KEY);
+      localStorage.removeItem('visi-play-lab-v1');
+      location.reload();
+    };
+    return (
+      <div className="crash">
+        <h1>Something in the saved settings broke the page</h1>
+        <pre>{String(this.state.error?.message ?? this.state.error)}</pre>
+        <button className="primary" onClick={reset}>Reset saved tunes and Studio, then reload</button>
+      </div>
+    );
+  }
+}
+
+function App() {
+  const [figure, setFigure] = useState('visitor');
+  const [tunes, setTunes] = useState(loadTunes);
+  const tune = tuneFor(tunes, figure);
+  const colours = coloursOf(tune);
+  const coloursKey = JSON.stringify(colours ?? null);
+
+  // a new store only when the figure or the colours change; head, body, spikes and mood change in place
+  const prev = useRef(null);
+  const visi = useMemo(() => {
+    const v = createVisi({ head: tune.head, body: tune.body, followPointer: false, ...(colours ? { colours } : {}) });
+    if (prev.current && prev.current.figure === figure) {
+      const s = prev.current.visi.state;
+      v.load({ activity: s.activity, form: s.form, spikiness: s.spikiness });
+    }
+    return v;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [figure, coloursKey]);
+  prev.current = { figure, visi };
+  const state = useVisi(visi);
+
+  const [feeling, setFeeling] = useState('neutral');
+  const [gesture, setGesture] = useState(null);
+  const [caption, setCaption] = useState({ title: 'Ready', text: 'Pick a character on the left, then press anything on the right.' });
+  const [touring, setTouring] = useState(false);
+  const [, setLabVersion] = useState(0);
+  const [leftTab, setLeftTab] = useState('tune');
+  // the art style: `?look=anime` opens with one
+  const [look, setLook] = useState(() => new URLSearchParams(location.search).get('look') ?? 'none');
+  const [lookAmount, setLookAmount] = useState(1);
+  const [lookSize, setLookSize] = useState(1);
+  const [lookInk, setLookInk] = useState({ on: false, ink: '#141826', paper: '#fffaf0' });
+  const tourId = useRef(0);
+
+  // keep the live store in step with the tune
+  useEffect(() => {
+    if (state.head !== tune.head || state.body !== tune.body) visi.character({ head: tune.head, body: tune.body });
+    visi.setSpikiness(tune.spikiness);
+    visi.setRestingMood(tune.restingMood);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visi, tune.head, tune.body, tune.spikiness, tune.restingMood]);
+
+  useEffect(() => {
+    localStorage.setItem(STORE_KEY, JSON.stringify(tunes));
+  }, [tunes]);
+
+  // a new store (new colours) shows the feeling that was picked, at once
+  const feelingRef = useRef('neutral');
+  useEffect(() => {
+    if (feelingRef.current !== 'neutral') visi.feel(feelingRef.current, { over: 0.2 });
+  }, [visi]);
+
+  useEffect(() => {
+    feelingRef.current = 'neutral';
+    setFeeling('neutral');
+    setGesture(null);
+  }, [figure]);
+
+  const setTune = (patch) => setTunes((all) => ({ ...all, [figure]: { ...tune, ...patch } }));
+  const resetTune = () => {
+    setTunes((all) => {
+      const next = { ...all };
+      delete next[figure];
+      return next;
+    });
+    setCaption({ title: 'Tune reset', text: `${pretty(figure)} is back to how it came.` });
+  };
+
+  const doActivity = (a) => {
+    a.run(visi);
+    setCaption({ title: a.label, text: a.says });
+  };
+  const doFeeling = (f) => {
+    visi.feel(f, { over: 0.6 });
+    feelingRef.current = f;
+    setFeeling(f);
+    setCaption({ title: pretty(f), text: FEELINGS[f] ?? 'Made in the studio.' });
+  };
+  const doGesture = (g) => {
+    if (!isTalking(visi.state.activity)) visi.speak();
+    visi.accent(g);
+    setGesture(g);
+    setCaption({ title: pretty(g), text: `${GESTURES[g] ?? 'Made in the studio.'} It plays while it talks.` });
+  };
+  const doForm = (f) => {
+    visi.form(f);
+    setCaption({ title: f === 'ball' ? 'Ball' : 'Figure', text: f === 'ball' ? 'It folds into a glowing ball.' : 'It stands as a full figure.' });
+  };
+  const reset = () => {
+    tourId.current += 1;
+    setTouring(false);
+    visi.idle();
+    visi.feel(null);
+    visi.form('figure');
+    feelingRef.current = 'neutral';
+    setFeeling('neutral');
+    setGesture(null);
+    setCaption({ title: 'Reset', text: 'Back to rest.' });
+  };
+  const tour = async () => {
+    const id = ++tourId.current;
+    setTouring(true);
+    const steps = [...ACTIVITIES.map((a) => () => doActivity(a)), () => doForm('figure'), ...FEELING_NAMES.map((f) => () => doFeeling(f)), ...ACCENT_NAMES.map((g) => () => doGesture(g))];
+    for (const step of steps) {
+      if (tourId.current !== id) return;
+      step();
+      await sleep(1800);
+    }
+    if (tourId.current === id) reset();
+  };
+
+  const fc = tune.feelingColours[feeling] ?? { on: false, top: '#3DDC97', mid: '#3D7BFF', bottom: '#99CDFC' };
+  const setFc = (patch) => setTune({ feelingColours: { ...tune.feelingColours, [feeling]: { ...fc, ...patch } } });
+  const [copied, setCopied] = useState(false);
+  const copyTune = async () => {
+    const out = { name: figure, head: tune.head, body: tune.body, spikiness: tune.spikiness, restingMood: tune.restingMood, colours: colours ?? {} };
+    await navigator.clipboard.writeText(JSON.stringify(out, null, 2));
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1500);
+  };
+
+  return (
+    <div className="app">
+      <header className="nav">
+        <div className="brand"><span className="dot" />visi <span className="tag">Incantly lab</span></div>
+        <div className="nav-actions">
+          <button className="primary" onClick={touring ? reset : tour}>{touring ? 'Stop tour' : 'Play the tour'}</button>
+          <button className="ghost" onClick={reset}>Reset</button>
+        </div>
+      </header>
+
+      <main className="cols">
+        {/* left: characters and their tune */}
+        <aside className="side">
+          <section className="panel">
+            <h2>Characters</h2>
+            <div className="tiles">
+              {FIGURE_NAMES.map((f) => (
+                <Tile key={f} figure={f} tune={tuneFor(tunes, f)} chosen={f === figure} onPick={setFigure} />
+              ))}
+            </div>
+          </section>
+
+          <div className="tabs big">
+            <button className={`tab ${leftTab === 'tune' ? 'on' : ''}`} onClick={() => setLeftTab('tune')}>Tune</button>
+            <button className={`tab ${leftTab === 'studio' ? 'on' : ''}`} onClick={() => setLeftTab('studio')}>Studio</button>
+          </div>
+          {leftTab === 'studio' && (
+            <Studio
+              visi={visi}
+              tune={tune}
+              setTune={setTune}
+              say={(title, text) => setCaption({ title, text })}
+              onLab={() => setLabVersion((v) => v + 1)}
+              feeling={feeling}
+              setFeeling={(f) => { feelingRef.current = f; setFeeling(f); }}
+            />
+          )}
+          {leftTab === 'tune' && <section className="panel tune">
+            <div className="tune-head">
+              <h2>Tune {pretty(figure)}</h2>
+              {tunes[figure] && <span className="badge">edited</span>}
+            </div>
+
+            <label className="lbl">Head</label>
+            <Chips items={HEAD_NAMES} active={tune.head} onPick={(h) => setTune({ head: h })} disabled={(h) => !allowed(h, tune.body)} />
+
+            <label className="lbl">Body</label>
+            <Chips items={BODY_NAMES} active={tune.body} onPick={(b) => setTune({ body: b })} disabled={(b) => !allowed(tune.head, b)} />
+
+            <label className="lbl">Spikes <span className="val">{tune.spikiness.toFixed(2)}</span></label>
+            <input type="range" min="0" max="1" step="0.05" value={tune.spikiness} onChange={(e) => setTune({ spikiness: Number(e.target.value) })} />
+
+            <label className="lbl">Resting mood</label>
+            <select value={tune.restingMood} onChange={(e) => setTune({ restingMood: e.target.value })}>
+              {FEELING_NAMES.map((f) => <option key={f} value={f}>{pretty(f)}</option>)}
+            </select>
+
+            <label className="lbl">Colour shift <span className="val">{tune.turn}°</span></label>
+            <input type="range" min="-180" max="180" step="5" value={tune.turn} onChange={(e) => setTune({ turn: Number(e.target.value) })} />
+
+            <label className="lbl row">
+              <input type="checkbox" checked={tune.tintOn} onChange={(e) => setTune({ tintOn: e.target.checked })} /> Tint every feeling
+              <input type="color" value={tune.tint} disabled={!tune.tintOn} onChange={(e) => setTune({ tint: e.target.value })} />
+            </label>
+
+            <label className="lbl row">
+              <input type="checkbox" checked={fc.on} onChange={(e) => setFc({ on: e.target.checked })} /> Own colours for <b>{pretty(feeling)}</b>
+            </label>
+            <div className={`swatches ${fc.on ? '' : 'off'}`}>
+              <span>Top <input type="color" value={fc.top} disabled={!fc.on} onChange={(e) => setFc({ top: e.target.value })} /></span>
+              <span>Middle <input type="color" value={fc.mid} disabled={!fc.on} onChange={(e) => setFc({ mid: e.target.value })} /></span>
+              <span>Bottom <input type="color" value={fc.bottom} disabled={!fc.on} onChange={(e) => setFc({ bottom: e.target.value })} /></span>
+            </div>
+
+            <div className="tune-actions">
+              <button className="ghost small" onClick={resetTune} disabled={!tunes[figure]}>Reset tune</button>
+              <button className="ghost small" onClick={copyTune}>{copied ? 'Copied' : 'Copy settings'}</button>
+            </div>
+          </section>}
+        </aside>
+
+        {/* centre: the face */}
+        <section className="centre">
+          <div className="stage">
+            <div className="pills">
+              <span className="pill">{pretty(figure)}</span>
+              <span className="pill">{pretty(state.activity)}</span>
+              <span className="pill">{pretty(feeling)}</span>
+              {state.form === 'ball' && <span className="pill">Ball</span>}
+            </div>
+            <div className="face">
+              <Visi
+                key={`${figure}-${coloursKey}`}
+                visi={visi}
+                look={look}
+                lookAmount={lookAmount}
+                lookSize={lookSize}
+                {...(lookInk.on ? { lookInk: lookInk.ink, lookPaper: lookInk.paper } : {})}
+                label={`The ${figure} character`}
+              />
+            </div>
+          </div>
+          <div className="caption" aria-live="polite">
+            <strong>{caption.title}</strong>
+            <span>{caption.text}</span>
+          </div>
+        </section>
+
+        {/* right: what it does */}
+        <aside className="side">
+          <section className="panel">
+            <h2>Activity</h2>
+            <div className="chips">
+              {ACTIVITIES.map((a) => (
+                <button key={a.id} className={`chip ${state.activity === a.id ? 'on' : ''}`} onClick={() => doActivity(a)}>{a.label}</button>
+              ))}
+            </div>
+            <h2>Form</h2>
+            <div className="chips">
+              <button className={`chip ${state.form === 'figure' ? 'on' : ''}`} onClick={() => doForm('figure')}>Figure</button>
+              <button className={`chip ${state.form === 'ball' ? 'on' : ''}`} onClick={() => doForm('ball')}>Ball</button>
+            </div>
+          </section>
+          <section className="panel">
+            <h2>Feeling</h2>
+            <Chips items={FEELING_NAMES} active={feeling} onPick={doFeeling} />
+          </section>
+          <section className="panel">
+            <h2>Gesture</h2>
+            <Chips items={ACCENT_NAMES} active={gesture} onPick={doGesture} />
+          </section>
+          <section className="panel">
+            <h2>Style</h2>
+            <div className="chips">
+              <button className={`chip ${look === 'none' ? 'on' : ''}`} onClick={() => setLook('none')}>Visi</button>
+            </div>
+            {[['easy', 'Simple'], ['outline', 'Lines'], ['paint', 'Painted']].map(([tier, title]) => (
+              LOOK_TIERS[tier].length > 0 && (
+                <div key={tier}>
+                  <label className="lbl">{title}</label>
+                  <Chips items={LOOK_TIERS[tier]} active={look} onPick={(l) => { setLook(l); setCaption({ title: pretty(l), text: 'An art style. The face keeps moving in it.' }); }} />
+                </div>
+              )
+            ))}
+            <div className="tune">
+              <label className="lbl">Strength <span className="val">{lookAmount.toFixed(2)}</span></label>
+              <input type="range" min="0" max="1" step="0.05" value={lookAmount} onChange={(e) => setLookAmount(Number(e.target.value))} />
+              <label className="lbl">Size <span className="val">{lookSize.toFixed(2)}</span></label>
+              <input type="range" min="0.4" max="3" step="0.05" value={lookSize} onChange={(e) => setLookSize(Number(e.target.value))} />
+              <label className="lbl row">
+                <input type="checkbox" checked={lookInk.on} onChange={(e) => setLookInk({ ...lookInk, on: e.target.checked })} /> My own ink and paper
+                <input type="color" value={lookInk.ink} disabled={!lookInk.on} onChange={(e) => setLookInk({ ...lookInk, ink: e.target.value })} />
+                <input type="color" value={lookInk.paper} disabled={!lookInk.on} onChange={(e) => setLookInk({ ...lookInk, paper: e.target.value })} />
+              </label>
+            </div>
+          </section>
+        </aside>
+      </main>
+    </div>
+  );
+}
+
+createRoot(document.getElementById('root')).render(<Guard><App /></Guard>);
