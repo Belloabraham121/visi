@@ -50,6 +50,17 @@ export const BODIES = {
   slight: body("Slight", [[0, 0.04], [0.04, 0.1], [0.12, 0.15], [0.6, 0.19]]),
   shrug: body("Shrug", [[0, 0.055], [0.02, 0.062], [0.05, 0.2], [0.09, 0.238], [0.16, 0.25], [0.7, 0.26]]),
   taper: body("Taper", [[0, 0.035], [0.05, 0.045], [0.1, 0.11], [0.2, 0.14], [0.45, 0.17], [0.7, 0.2]]),
+  // Incantly's bodies.
+  // Soft round shoulders that curve in again below, like a pebble.
+  round: body("Round", [[0, 0.045], [0.03, 0.09], [0.08, 0.17], [0.18, 0.21], [0.35, 0.22], [0.7, 0.2]]),
+  // Narrow at the top and flaring out, like a bell.
+  bell: body("Bell", [[0, 0.035], [0.06, 0.06], [0.18, 0.13], [0.35, 0.24], [0.7, 0.32]]),
+  // Shoulders that drop straight out and hang, like a cape.
+  cape: body("Cape", [[0, 0.05], [0.02, 0.11], [0.05, 0.28], [0.1, 0.33], [0.3, 0.34], [0.7, 0.36]]),
+  // A small slim body under a big head.
+  sprite: body("Sprite", [[0, 0.035], [0.03, 0.07], [0.08, 0.1], [0.3, 0.12], [0.7, 0.13]]),
+  // The widest shoulders.
+  broad: body("Broad", [[0, 0.05], [0.025, 0.1], [0.06, 0.3], [0.12, 0.42], [0.3, 0.45], [0.7, 0.46]]),
 } as const satisfies Record<string, Body>;
 
 export type BodyName = keyof typeof BODIES;

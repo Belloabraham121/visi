@@ -85,6 +85,18 @@ export type VisiStore<Name extends string = never> = {
   speak: () => void;
   /** Running a tool or searching. The ball shows once it has lasted `WORK_WAIT` seconds. */
   work: () => void;
+  /** Reading a page or a source: the eyes go down and drift across. */
+  read: () => void;
+  /** Looking for something: the eyes swing out and the colours swirl. */
+  search: () => void;
+  /** Talking through a step, as speaking, with the eyes to one side. Gestures play. */
+  explain: () => void;
+  /** Cheering the learner on, leaning close. Gestures play. */
+  encourage: () => void;
+  /** Bright and fast, after a win. Gestures play. */
+  celebrate: () => void;
+  /** Sets any activity by name. Throws for an unknown name. */
+  doing: (activity: Activity) => void;
   /**
    * While speaking, ask for any accent or leave out the kind to let Visi pick.
    * While listening, ask for `soft-nod`, `tilt`, `shake` or `glance` by name.
@@ -311,6 +323,15 @@ export function createVisi<Name extends string = never>(options: VisiOptions<Nam
     think: () => act("thinking"),
     speak: () => act("speaking"),
     work: () => act("working"),
+    read: () => act("reading"),
+    search: () => act("searching"),
+    explain: () => act("explaining"),
+    encourage: () => act("encouraging"),
+    celebrate: () => act("celebrating"),
+    doing(activity) {
+      if (!(ACTIVITY_NAMES as readonly unknown[]).includes(activity)) throw new Error(`visi: no activity named ${shown(activity)}. The activities are ${ACTIVITY_NAMES.join(", ")}`);
+      act(activity);
+    },
     accent(kind, settings) {
       if (kind !== undefined && !(ACCENT_NAMES as readonly unknown[]).includes(kind)) throw new Error(`visi: no accent named ${shown(kind)}. The accents are ${ACCENT_NAMES.join(", ")}`);
       const wrong = (problem: string) => new Error(`visi: in accent(), ${problem}`);

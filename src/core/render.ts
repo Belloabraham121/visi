@@ -2,7 +2,7 @@
 // feeling towards it, lays the accents and the voice on top, and draws one
 // frame with the shader. No React.
 import { accentBlink, accentFeel, accentLayers, accentPause, accentSway, accentTurn, accented, accenting, askAccent, calmAccents, dueAccents, newAccents, newLayers, pickAccent, restAccents, voicing, type AccentAsk, type Waiting } from "./accents.ts";
-import { ACTIVITY_VALUES, layered } from "./activities.ts";
+import { ACTIVITY_VALUES, isTalking, layered } from "./activities.ts";
 import { BALL, BODY_PATCHES, BODY_SWAY, CHIN_DRAWN, DEFAULTS, DRIFT, FUR_HEIGHT, GAZE_REACH, HEAD_REACH, LEAN_ZOOM, MORPH_TIME, PACE, PALING_FULL, PATCH_BODY, POP, POP_FULL, POP_REACH, SPROUTS_FULL, type Params } from "./data.ts";
 import { EASED, FEELINGS, copyFeeling, drifting, easeNumbers, feelEased, settleFeeling, settleNumbers, type Feeling } from "./feelings.ts";
 import { drawnFlow, drawnFront, flowing, rippleOn, waveShape, type Flowed } from "./follow-through.ts";
@@ -167,7 +167,7 @@ export function mount(canvas: HTMLCanvasElement, visi: { readonly state: VisiSta
     const p = { ...DEFAULTS, ...live.params };
 
     syncAccents();
-    const speaking = state.activity === "speaking";
+    const speaking = isTalking(state.activity);
     const whole = state.form === "figure" && melt.amount < 0.02;
     if (still) {
       restAccents(accents);

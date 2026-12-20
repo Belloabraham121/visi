@@ -20,6 +20,11 @@ const MEANINGS: Record<FeelingName, string> = {
   docile: "meek and willing",
   disdainful: "cool and unimpressed",
   neutral: "plain, with no feeling in particular",
+  playful: "cheeky, joking or having fun",
+  proud: "pleased with what was done",
+  sleepy: "tired and slow",
+  focused: "concentrating hard",
+  sad: "unhappy or sorry for someone",
 };
 
 /** What each gesture is, in words a model can choose by. */
@@ -39,6 +44,11 @@ const MOVES: Record<AccentName, string> = {
   "look-away": "a look away while thinking",
   glance: "a glance to one side, this one or that one",
   "lean-in": "a lean towards the user, interest or care",
+  bounce: "two happy hops, joy or a win",
+  wiggle: "a loose side to side rock, playful or silly",
+  "double-nod": "two quick nods, yes exactly",
+  sigh: "a slow breath out, tired or sympathetic",
+  peek: "a lean and look down at the work",
 };
 
 /** The three numbers, and what each end of each one means. */

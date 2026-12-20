@@ -118,6 +118,17 @@ export const HEADS = {
   dome: head({ name: "Dome", half: 0.13, wide: 0.135, mid: -0.7, low: 5, high: 2.0, depth: DEPTH, pivot: -0.35, eyes: ROUND }),
   // Its turning point leaves 0.0598 of room for a neck, as Small has.
   loaf: head({ name: "Loaf", half: 0.095, wide: 0.19, mid: 0, low: 3.2, high: 3.2, depth: DEPTH, pivot: -0.16, eyes: SMALL_NEAR_ROUND }),
+  // Incantly's heads. Each turning point sits 0.042 plus 0.36 of the half height above the chin, on the same line as the others.
+  // A round ball with big round eyes.
+  orb: head({ name: "Orb", half: 0.14, wide: 0.14, mid: 0, low: 2, high: 2, depth: DEPTH, pivot: -0.34, eyes: ROUND_AND_BIG }),
+  // Wider below its middle and narrower at the crown, like an egg standing up.
+  egg: head({ name: "Egg", half: 0.16, wide: 0.12, mid: -0.3, low: 2, high: 1.75, depth: DEPTH, pivot: -0.38, eyes: { ...TALL_PILLS, fx: 0.4 } }),
+  // Wide at the crown and narrow at the chin, like a bulb.
+  bulb: head({ name: "Bulb", half: 0.15, wide: 0.125, mid: 0.25, low: 1.8, high: 2.6, depth: DEPTH, pivot: -0.36, eyes: { fx: 0.45, fy: 0.05, w: 0.05, h: 0.07, tilt: 0, pill: 1, swing: 0 } }),
+  // Low and wide with a flat underside and a soft round top, like a bun.
+  bun: head({ name: "Bun", half: 0.1, wide: 0.17, mid: -0.5, low: 4, high: 1.7, depth: DEPTH, pivot: -0.22, eyes: { fx: 0.45, fy: 0, w: 0.045, h: 0.04, tilt: 0, pill: 1, swing: 0.5 } }),
+  // A full jaw and a crown that comes to a soft point, like an acorn.
+  acorn: head({ name: "Acorn", half: 0.15, wide: 0.13, mid: -0.15, low: 3, high: 1.25, depth: DEPTH, pivot: -0.36, eyes: { fx: 0.45, fy: -0.25, w: 0.06, h: 0.065, tilt: 0, pill: 1, swing: 0 } }),
 } as const satisfies Record<string, Head>;
 
 export type HeadName = keyof typeof HEADS;

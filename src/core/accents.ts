@@ -5,16 +5,16 @@
 // second accent fired during the first takes over from where each number is.
 // The voice is here too: what the figure does on every word while it speaks.
 // Each kind names its source in `why`. No React, no DOM.
-import type { Activity } from "./activities.ts";
+import { isTalking, type Activity } from "./activities.ts";
 import { copyInto, type Feeling } from "./feelings.ts";
 
-export const ACCENT_NAMES = ["up-nod", "hard-nod", "soft-nod", "small-beat", "eye-lead", "body-lift", "reverse", "gap", "hold", "take", "shake", "tilt", "look-away", "glance", "lean-in"] as const;
+export const ACCENT_NAMES = ["up-nod", "hard-nod", "soft-nod", "small-beat", "eye-lead", "body-lift", "reverse", "gap", "hold", "take", "shake", "tilt", "look-away", "glance", "lean-in", "bounce", "wiggle", "double-nod", "sigh", "peek"] as const;
 export type AccentName = (typeof ACCENT_NAMES)[number];
 export const LISTENING_ACCENTS: readonly AccentName[] = ["soft-nod", "tilt", "shake", "glance"];
 
 /** While listening, the app must ask for a gesture by name. */
 export function canAccent(activity: Activity, kind?: AccentName) {
-  return activity === "speaking" || (activity === "listening" && kind !== undefined && LISTENING_ACCENTS.includes(kind));
+  return isTalking(activity) || (activity === "listening" && kind !== undefined && LISTENING_ACCENTS.includes(kind));
 }
 
 /** What a call asks for: one kind, or whichever the weights pick. */
@@ -502,6 +502,92 @@ export const ACCENTS: Record<AccentName, Accent> = {
       sag: [{ at: 0, to: -0.3, hz: 4 }, { at: 16, to: 0, hz: 1.5 }],
       nod: [{ at: 0, to: 0.35, hz: 4 }, { at: 16, to: 0, hz: 1.6 }],
       lift: [{ at: 0, to: -0.2, hz: 4 }, { at: 16, to: 0, hz: 1.6 }],
+    },
+  },
+  // Incantly's gestures.
+  // Two quick hops: the head and shoulders rise and drop twice. Joy, a win.
+  bounce: {
+    evokes: "Joy, a small win, well done.",
+    why: "Incantly: a celebration for a right answer. Two springy lifts read as a happy hop.",
+    when: "After a right answer. On good news.",
+    lag: { eyes: 0, head: 1, body: 2 },
+    stroke: null,
+    beat: null,
+    weight: 0.6,
+    rest: 2,
+    moves: {
+      lift: [{ at: 0, to: 1, hz: 5 }, { at: 4, to: -0.2, hz: 5 }, { at: 7, to: 0.8, hz: 5 }, { at: 11, to: 0, hz: 3 }],
+      nod: [{ at: 0, to: -0.4, hz: 5 }, { at: 4, to: 0.1, hz: 5 }, { at: 7, to: -0.3, hz: 5 }, { at: 11, to: 0, hz: 3 }],
+      sag: [{ at: 0, to: -0.5, hz: 5 }, { at: 4, to: 0.1, hz: 5 }, { at: 7, to: -0.4, hz: 5 }, { at: 11, to: 0, hz: SOFT }],
+      gazeY: [{ at: 0, to: 0.3 }, { at: 12, to: 0 }],
+    },
+  },
+  // The head rocks side to side twice, loose and happy. Each one starts the other way from the last.
+  wiggle: {
+    evokes: "Playfulness, a joke, being silly.",
+    why: "Incantly: a playful move for light moments in a lesson.",
+    when: "A joke. A fun fact. A playful line.",
+    lag: { eyes: 0, head: 0, body: 2 },
+    stroke: { at: 0, way: 0 },
+    beat: null,
+    turns: true,
+    weight: 0.5,
+    rest: 2,
+    moves: {
+      roll: [{ at: 0, to: 0.9, hz: 5 }, { at: 3, to: -0.9, hz: 5 }, { at: 6, to: 0.7, hz: 5 }, { at: 9, to: -0.5, hz: 5 }, { at: 12, to: 0, hz: 3 }],
+      sway: [{ at: 0, to: -0.3, hz: 4 }, { at: 3, to: 0.3, hz: 4 }, { at: 6, to: -0.2, hz: 4 }, { at: 12, to: 0, hz: SOFT }],
+      lift: [{ at: 0, to: 0.2, hz: 4 }, { at: 12, to: 0, hz: 2 }],
+    },
+  },
+  // Two small nods close together: yes, yes. Keen agreement.
+  "double-nod": {
+    evokes: "Yes, exactly. Keen agreement.",
+    why: "Incantly: a quick double yes when the learner gets it right.",
+    when: "When the learner says the right thing. On \"exactly\".",
+    lag: { eyes: 0, head: 1.5, body: 3 },
+    stroke: { at: 0, way: 1 },
+    beat: 3,
+    weight: 0.8,
+    rest: 1,
+    moves: {
+      nod: [{ at: 0, to: 0.55, hz: 5 }, { at: 3, to: 0, hz: 4.5 }, { at: 6, to: 0.5, hz: 5 }, { at: 9, to: 0, hz: 3.6 }],
+      lift: [{ at: 0, to: -0.4, hz: 5 }, { at: 3, to: 0, hz: 4.5 }, { at: 6, to: -0.35, hz: 5 }, { at: 9, to: 0, hz: 3.6 }],
+    },
+  },
+  // A slow breath out: the shoulders rise, then drop low and the head sinks, then it all comes back.
+  sigh: {
+    evokes: "Tiredness, sympathy, oh well.",
+    why: "Incantly: a soft sigh for a hard problem or a mistake, with sympathy.",
+    when: "Before a gentle correction. On a hard step.",
+    lag: { eyes: 0, head: 4, body: 2 },
+    stroke: null,
+    beat: null,
+    weight: 0.4,
+    rest: 3,
+    moves: {
+      sag: [{ at: 0, to: -0.6, hz: 2 }, { at: 6, to: 1, hz: 1.6 }, { at: 20, to: 0, hz: 1.2 }],
+      lift: [{ at: 0, to: 0.3, hz: 2 }, { at: 6, to: -0.6, hz: 1.6 }, { at: 20, to: 0, hz: 1.2 }],
+      nod: [{ at: 6, to: 0.4, hz: 1.6 }, { at: 20, to: 0, hz: 1.2 }],
+      gazeY: [{ at: 0, to: -0.2, hz: 2 }, { at: 6, to: -0.5, hz: 2 }, { at: 18, to: 0, hz: 1.5 }],
+    },
+  },
+  // It leans in and looks up and over, as if peeking at the learner's work.
+  peek: {
+    evokes: "Curiosity. Let me see.",
+    why: "Incantly: the tutor looks at the learner's work on the board.",
+    when: "When it looks at what the learner wrote. Before checking an answer.",
+    lag: { eyes: 0, head: 2, body: 3 },
+    stroke: { at: 0, way: 0 },
+    beat: null,
+    turns: true,
+    weight: 0.6,
+    rest: 2,
+    moves: {
+      gazeX: [{ at: 0, to: 0.7 }, { at: 16, to: 0, hz: 2.5 }],
+      gazeY: [{ at: 0, to: -0.6 }, { at: 16, to: 0, hz: 2.5 }],
+      lean: [{ at: 0, to: 0.8, hz: 3 }, { at: 16, to: 0, hz: 1.6 }],
+      roll: [{ at: 0, to: 0.5, hz: 3 }, { at: 16, to: 0, hz: 1.8 }],
+      turn: [{ at: 0, to: 0.4, hz: 3 }, { at: 16, to: 0, hz: 2 }],
     },
   },
 };

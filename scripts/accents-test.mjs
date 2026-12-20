@@ -327,7 +327,7 @@ const seeded = (seed) => () => {
     }
   }
   const moved = rows.filter((row) => !row.none);
-  check("Reverse, Hold, Take and the five gestures leave the eyes' shape to their own moves", ["reverse", "hold", "take", "shake", "tilt", "look-away", "glance", "lean-in"].every((kind) => rows.filter((row) => row.kind === kind).every((row) => row.none)) && moved.length === 21);
+  check("Reverse, Hold, Take and the gestures leave the eyes' shape to their own moves", ["reverse", "hold", "take", "shake", "tilt", "look-away", "glance", "lean-in", "bounce", "wiggle", "sigh", "peek"].every((kind) => rows.filter((row) => row.kind === kind).every((row) => row.none)) && moved.length === 24);
   check("the eyes set off 60 ms before the head's stroke at Neutral, Angry and Deflated", moved.every((row) => Math.abs(row.ahead - 0.06) <= STEP), [...new Set(moved.map((row) => ms(row.ahead)))].join(", "));
   check("the eyes are at their most after the head's low point", moved.every((row) => row.after > 0), `${ms(Math.min(...moved.map((row) => row.after)))} to ${ms(Math.max(...moved.map((row) => row.after)))} ms after`);
   const neutral = Object.fromEntries(moved.filter((row) => row.name === "neutral").map((row) => [row.kind, row.most]));
@@ -546,7 +546,7 @@ const seeded = (seed) => () => {
   const quick = reach({ speed: 2, side: 1 }) / reach({ side: 1 });
   check("options: speed 2 turns the head half of the way in half the time", Math.abs(quick - 0.5) < 0.06, fixed(quick, 3));
   const sideways = ACCENT_NAMES.filter((kind) => ["roll", "turn", "gazeX", "sway"].some((channel) => ACCENTS[kind].moves[channel]));
-  check("sideways: nine of the fifteen kinds move the figure to the side", sideways.length === 9, sideways.join(", "));
+  check("sideways: eleven of the twenty kinds move the figure to the side", sideways.length === 11, sideways.join(", "));
 }
 
 // A lead: an accent asked for ahead of its word plays its wind-up first, and its head's stroke starts as the word does.

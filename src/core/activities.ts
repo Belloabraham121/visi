@@ -5,8 +5,12 @@
 // own waves. Working gathers the figure into the ball. No React, no DOM.
 import { copyInto, type Feeling } from "./feelings.ts";
 
-export const ACTIVITY_NAMES = ["idle", "listening", "thinking", "speaking", "working"] as const;
+export const ACTIVITY_NAMES = ["idle", "listening", "thinking", "speaking", "working", "reading", "searching", "explaining", "encouraging", "celebrating"] as const;
 export type Activity = (typeof ACTIVITY_NAMES)[number];
+
+/** The activities that talk: gestures play and the voice moves the figure, as in speaking. */
+export const TALKING: readonly Activity[] = ["speaking", "explaining", "encouraging", "celebrating"];
+export const isTalking = (activity: Activity) => TALKING.includes(activity);
 
 /** The feeling's numbers a layer adds to: the eyes' tilt and where they look, the head's tip, roll, lean and lift with the shoulders' drop, and the colours' swirl. */
 const ADDED = ["eyeTilt", "gazeX", "gazeY", "nod", "roll", "lean", "lift", "sag", "swirl"] as const;
@@ -60,6 +64,47 @@ export const LAYERS: Record<Activity, Layer | null> = {
     waves: { fur: 1.05, furPace: 1.1 },
   },
   working: null,
+  // Incantly's activities.
+  // The eyes go down to a page and drift across it. The colours slow and the waves lie low.
+  reading: {
+    hue: 25,
+    flow: 0.6,
+    add: { gazeX: 0.4, gazeY: -1, nod: 0.12, lean: 0.02 },
+    times: { eyeTall: 0.9, eyeSize: 0.95 },
+    waves: { fur: 0.7, furPace: 0.6 },
+  },
+  // The eyes swing out to one side and up, the head turns after them and the colours swirl as it hunts.
+  searching: {
+    hue: -60,
+    flow: 1.8,
+    add: { gazeX: -1.1, gazeY: 0.5, roll: -0.08, lean: 0.03, swirl: 0.8 },
+    times: { eyeWide: 1.05, eyeSize: 1.05 },
+    waves: { fur: 0.9, furPace: 1.8, furLength: 0.5 },
+  },
+  // Like speaking, with the head forward and the eyes a little to one side, as if pointing at the work.
+  explaining: {
+    hue: -10,
+    flow: 2,
+    add: { gazeX: 0.5, gazeY: -0.2, nod: 0.04, lean: 0.05, lift: 0.008 },
+    times: { eyeTall: 1.05, eyeSize: 1.08, glow: 1.3 },
+    waves: { fur: 1.1, furPace: 1.2 },
+  },
+  // Warm and close: it leans right in with wide soft eyes and a little lift.
+  encouraging: {
+    hue: 30,
+    flow: 1.4,
+    add: { eyeTilt: -12, nod: -0.03, lean: 0.08, lift: 0.015, sag: -0.01 },
+    times: { eyeWide: 1.12, eyeSize: 1.15, glow: 1.3, shoulders: 1.02 },
+    waves: { fur: 1.1, furPace: 0.8 },
+  },
+  // Bright and fast: the colours rush, it lifts tall and the eyes shine.
+  celebrating: {
+    hue: 60,
+    flow: 3,
+    add: { eyeTilt: -15, nod: -0.06, lift: 0.025, sag: -0.02, swirl: 1 },
+    times: { eyeSize: 1.2, glow: 1.6, shoulders: 1.04 },
+    waves: { fur: 1.6, furPace: 2, furLength: 0.8 },
+  },
 };
 
 type Values = Pick<Feeling, "hue" | "flowPace" | (typeof ADDED)[number] | (typeof SCALED)[number] | (typeof WAVES)[number]>;

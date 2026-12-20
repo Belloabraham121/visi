@@ -25,6 +25,12 @@ export const PAD_POINTS: Record<FeelingName, Pad> = {
   docile: { pleasure: 1, arousal: -1, dominance: -1 },
   disdainful: { pleasure: -1, arousal: -1, dominance: 1 },
   neutral: { pleasure: 0, arousal: 0, dominance: 0 },
+  // Incantly's feelings, between the corners.
+  playful: { pleasure: 0.8, arousal: 0.6, dominance: 0 },
+  proud: { pleasure: 0.6, arousal: 0.5, dominance: 0.9 },
+  sleepy: { pleasure: 0.1, arousal: -0.9, dominance: -0.6 },
+  focused: { pleasure: 0.1, arousal: 0.5, dominance: 0.6 },
+  sad: { pleasure: -0.8, arousal: -0.4, dominance: -0.4 },
 };
 
 /** How sharply a feeling's weight falls with distance. Higher keeps each named feeling pure for further round its point. */
