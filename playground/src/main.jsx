@@ -1,6 +1,6 @@
 import { Component, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Visi, createVisi, useVisi, FEELING_NAMES, ACCENT_NAMES, ACTIVITY_NAMES, FIGURE_NAMES, HEAD_NAMES, BODY_NAMES, LOOK_TIERS, POSE_NAMES, POSES } from 'visi-react';
+import { Visi, createVisi, useVisi, FEELING_NAMES, ACCENT_NAMES, ACTIVITY_NAMES, FIGURE_NAMES, HEAD_NAMES, BODY_NAMES, LOOK_TIERS, POSE_NAMES, POSES, HAND_SHAPE_NAMES } from 'visi-react';
 import { isTalking } from 'visi-core/activities.ts';
 import { FIGURES, allowed } from 'visi-core/parts/figure.ts';
 import { Studio, loadLab } from './studio.jsx';
@@ -387,6 +387,8 @@ function App() {
           <section className="panel">
             <h2>Hands</h2>
             <Chips items={POSE_NAMES} active={state.hands} onPick={(h) => { visi.hands(h); setCaption({ title: pretty(h), text: POSES[h]?.means ? `Hands: ${POSES[h].means}.` : 'Hands made in the studio.' }); }} />
+            <label className="lbl">Hand shape</label>
+            <Chips items={HAND_SHAPE_NAMES} active={state.handShape} onPick={(s) => { visi.handShape(s); if (state.hands === 'away') visi.hands('wave'); setCaption({ title: `${pretty(s)} hands`, text: 'A different shape of hand. Every pose works with it.' }); }} />
             <label className="lbl">Point at</label>
             <div className="point-pad">
               {[[-1, 1], [0, 1], [1, 1], [-1, 0], [0, 0], [1, 0], [-1, -1], [0, -1], [1, -1]].map(([x, y]) => (

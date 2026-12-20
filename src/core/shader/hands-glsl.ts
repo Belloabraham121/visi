@@ -25,29 +25,106 @@ float handSmin(float a, float b, float k) {
 
 // One hand in its own frame, fingers up and the thumb towards -x, in units at size 1.
 // Returns the distance to its outline in x, and how near two parts meet (for the creases between fingers) in y.
+uniform float uHandShape; // 0 classic, 1 cartoon, 2 mitten, 3 paw, 4 orb, 5 slender, 6 chunky, 7 star
+uniform vec2 uHandWidth;  // how wide each hand looks, right and left: 1 palm on, smaller side-on
+
+// The numbers of a hand shape: palm half-size and roundness, finger count, length, thickness and spacing, thumb length and thickness.
+struct HandForm { vec2 palm; float round_; float fingers; float len; float thick; float space; float tip; float thumbLen; float thumbThick; };
+HandForm handForm(float shape) {
+  HandForm f;
+  f.palm = vec2(0.029, 0.032); f.round_ = 0.017; f.fingers = 4.0; f.len = 1.0; f.thick = 1.0; f.space = 1.0; f.tip = 1.0; f.thumbLen = 1.0; f.thumbThick = 1.0;
+  if (shape > 0.5 && shape < 1.5) {        // cartoon: three fat fingers and a big thumb, like a cartoon glove
+    f.palm = vec2(0.033, 0.03); f.round_ = 0.026; f.fingers = 3.0; f.len = 0.82; f.thick = 1.8; f.space = 1.6; f.thumbLen = 1.0; f.thumbThick = 1.6;
+  } else if (shape > 3.5 && shape < 4.5) { // orb: a round floating fist with no fingers
+    f.palm = vec2(0.042, 0.042); f.round_ = 0.042; f.fingers = 0.0; f.thumbLen = 0.0;
+  } else if (shape > 4.5 && shape < 5.5) { // slender: a narrow palm and long thin fingers that taper
+    f.palm = vec2(0.025, 0.033); f.round_ = 0.014; f.len = 1.38; f.thick = 0.68; f.space = 0.88; f.tip = 0.55; f.thumbLen = 1.25; f.thumbThick = 0.7;
+  } else if (shape > 5.5 && shape < 6.5) { // chunky: a square palm and short fat fingers
+    f.palm = vec2(0.034, 0.03); f.round_ = 0.012; f.len = 0.7; f.thick = 1.4; f.space = 1.15; f.thumbLen = 0.8; f.thumbThick = 1.35;
+  }
+  return f;
+}
+
+// A five-pointed star with soft points, for the star hand.
+float handStar(vec2 p, float r, float inner) {
+  float a = atan(p.x, p.y);
+  float seg = 6.28318 / 5.0;
+  float k = mod(a + seg * 0.5, seg) - seg * 0.5;
+  vec2 q = length(p) * vec2(sin(abs(k)), cos(k));
+  vec2 tip = vec2(0.0, r);
+  vec2 valley = inner * r * vec2(sin(seg * 0.5), cos(seg * 0.5));
+  vec2 e = valley - tip;
+  vec2 w = q - tip;
+  float h = clamp(dot(w, e) / dot(e, e), 0.0, 1.0);
+  float d = length(w - e * h);
+  float side = e.x * w.y - e.y * w.x;
+  return (side > 0.0 ? d : -d) - 0.006;
+}
+
 vec2 handShape(vec2 q, vec4 curl, vec4 thumb) {
-  float palm = handBox(q, vec2(0.029, 0.032), 0.017);
+  float shape = uHandShape;
+  // Star: one soft star; the curl draws its points in.
+  if (shape > 6.5) {
+    float c = 0.25 * (curl.x + curl.y + curl.z + curl.w);
+    return vec2(handStar(q - vec2(0.0, 0.01), 0.05 * (1.0 - 0.3 * c), 0.5), 1.0);
+  }
+  // Paw: a round pad with four small toe pads in an arc above it, and a dew pad for a thumb.
+  if (shape > 2.5 && shape < 3.5) {
+    float d = length(q * vec2(1.0, 1.1)) - 0.03;
+    float d1 = d;
+    float d2 = 1.0;
+    for (int i = 0; i < 4; i++) {
+      float fi = float(i);
+      float c = i == 0 ? curl.x : (i == 1 ? curl.y : (i == 2 ? curl.z : curl.w));
+      float a = (fi - 1.5) * 0.42;
+      vec2 at = vec2(sin(a), cos(a)) * (0.045 - 0.012 * c);
+      float toe = length(q - at) - 0.012;
+      if (toe < d1) { d2 = d1; d1 = toe; } else if (toe < d2) { d2 = toe; }
+      d = handSmin(d, toe, 0.004);
+    }
+    float dew = length(q - vec2(-0.032, -0.012) - vec2(-sin(thumb.y), cos(thumb.y)) * 0.01 * (1.0 - thumb.x)) - 0.009;
+    d = handSmin(d, dew, 0.004);
+    return vec2(d, d2 - d1);
+  }
+  HandForm f = handForm(shape);
+  float palm = handBox(q, f.palm, f.round_);
   float d = palm;
   float d1 = palm;
   float d2 = 1.0;
-  for (int i = 0; i < 4; i++) {
-    float fi = float(i);
-    float c = i == 0 ? curl.x : (i == 1 ? curl.y : (i == 2 ? curl.z : curl.w));
-    float len = (i == 0 ? 0.04 : (i == 1 ? 0.045 : (i == 2 ? 0.042 : 0.034))) * (1.0 - 0.72 * c);
-    float r = i == 3 ? 0.0066 : 0.0076;
-    float a = (fi - 1.5) * 0.2 * thumb.z;
-    vec2 base = vec2(-0.0215 + fi * 0.0143, 0.024);
-    vec2 tip = base + len * vec2(sin(a), cos(a));
-    float f = handCapsule(q, base, tip, r);
-    if (f < d1) { d2 = d1; d1 = f; } else if (f < d2) { d2 = f; }
-    d = handSmin(d, f, 0.005);
+  // Mitten: the four fingers are one piece; it curls as far as the fingers do on average.
+  if (shape > 1.5 && shape < 2.5) {
+    float c = 0.25 * (curl.x + curl.y + curl.z + curl.w);
+    float top = 0.024 + 0.042 * (1.0 - 0.7 * c);
+    float mitt = handBox(q - vec2(0.0, 0.5 * (top + 0.0)), vec2(0.03, 0.5 * top), 0.026);
+    d = handSmin(d, mitt, 0.006);
+    d1 = d;
+  } else if (f.fingers > 0.5) {
+    for (int i = 0; i < 4; i++) {
+      float fi = float(i);
+      if (fi > f.fingers - 0.5) break;
+      float c = i == 0 ? curl.x : (i == 1 ? curl.y : (i == 2 ? curl.z : curl.w));
+      float own = f.fingers < 3.5 ? 0.042 : (i == 0 ? 0.04 : (i == 1 ? 0.045 : (i == 2 ? 0.042 : 0.034)));
+      float len = own * f.len * (1.0 - 0.72 * c);
+      float r = (i == 3 ? 0.0066 : 0.0076) * f.thick;
+      float mid = 0.5 * (f.fingers - 1.0);
+      float a = (fi - mid) * 0.2 * thumb.z;
+      vec2 base = vec2((fi - mid) * 0.0143 * f.space, f.palm.y - 0.008);
+      vec2 tip = base + len * vec2(sin(a), cos(a));
+      // A tapering finger is two pieces: full width near the palm, thinner towards the tip.
+      float fing = handCapsule(q, base, mix(base, tip, 0.55), r);
+      fing = handSmin(fing, handCapsule(q, mix(base, tip, 0.5), tip, r * f.tip), 0.003);
+      if (fing < d1) { d2 = d1; d1 = fing; } else if (fing < d2) { d2 = fing; }
+      d = handSmin(d, fing, 0.005);
+    }
   }
-  float ta = thumb.y;
-  vec2 tbase = vec2(-0.024, -0.008);
-  vec2 tdir = vec2(-sin(ta), cos(ta));
-  float th = handCapsule(q, tbase, tbase + tdir * 0.032 * (1.0 - 0.55 * thumb.x), 0.0085);
-  if (th < d1) { d2 = d1; d1 = th; } else if (th < d2) { d2 = th; }
-  d = handSmin(d, th, 0.006);
+  if (f.thumbLen > 0.01) {
+    float ta = thumb.y;
+    vec2 tbase = vec2(-f.palm.x + 0.005, -0.008);
+    vec2 tdir = vec2(-sin(ta), cos(ta));
+    float th = handCapsule(q, tbase, tbase + tdir * 0.032 * f.thumbLen * (1.0 - 0.55 * thumb.x), 0.0085 * f.thumbThick);
+    if (th < d1) { d2 = d1; d1 = th; } else if (th < d2) { d2 = th; }
+    d = handSmin(d, th, 0.006);
+  }
   return vec2(d, d2 - d1);
 }
 
@@ -58,8 +135,11 @@ vec2 handAt(vec2 p, vec4 at, vec4 curl, vec4 thumb, float mirror) {
   float c = cos(at.z);
   float s = sin(at.z);
   vec2 q = vec2(c * o.x - s * o.y, s * o.x + c * o.y);
+  // Turned side-on, the hand narrows across its palm.
+  float width = clamp(mirror > 0.0 ? uHandWidth.y : uHandWidth.x, 0.2, 1.5);
+  q.x /= width;
   vec2 h = handShape(q, curl, thumb);
-  return vec2(h.x * at.w, h.y * at.w);
+  return vec2(h.x * at.w * min(width, 1.0), h.y * at.w);
 }
 
 // One hand's colour and cover at p. rgb is premultiplied. Writes its distance to the outline into 'dist'.
@@ -89,6 +169,8 @@ vec4 handLayer(vec2 p, vec4 at, vec4 curl, vec4 thumb, float mirror, float px, o
   col = mix(col, vec3(1.0), 0.28 * (1.0 - normal.z));
   float crease = (1.0 - smoothstep(0.0, 0.0022 * at.w, h.y)) * smoothstep(0.0, -0.004 * at.w, d);
   col *= 1.0 - 0.18 * crease;
+  // A soft darker edge, so a hand in front of the body reads as its own shape.
+  col *= 0.72 + 0.28 * smoothstep(0.0, 0.0035 * at.w, -d);
   return vec4(col * alpha, alpha);
 }
 `;

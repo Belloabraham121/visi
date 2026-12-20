@@ -11,7 +11,7 @@ import { createProgram } from "./gl.ts";
 import { melting, newMelt } from "./melt.ts";
 import { feelingAt, feelingsFor } from "./pad.ts";
 import { labStamp } from "./lab.ts";
-import { POSES, easeHand, moving as handMoving, numbersOf, type HandMotion, type HandNumbers, type HandPose, type Pose } from "./hands.ts";
+import { HAND_SHAPES, POSES, easeHand, moving as handMoving, numbersOf, type HandMotion, type HandNumbers, type HandPose, type Pose } from "./hands.ts";
 import { LOOKS, type LookName } from "./shader/looks/index.ts";
 
 /** A colour as three numbers 0 to 1, or null when it is not a six-digit hex colour. */
@@ -433,8 +433,20 @@ export function mount(canvas: HTMLCanvasElement, visi: { readonly state: VisiSta
           d.c2 = shares.c2;
           d.c3 = shares.c3;
           d.thumb = shares.thumb;
+          d.width = shares.width;
         }
       }
+      // A clap meets in the middle whatever the shoulders' width: the palms' inner edges just touch.
+      if (!still && pose.motion === "clap" && state.hands === "clap") {
+        for (const [d, side] of [[drawR, -1], [drawL, 1]] as const) {
+          const share = Math.abs(d.x) / shoulders;
+          const open = Math.min(1, Math.max(0, (share - 0.11) / 0.42));
+          const touch = 0.027 * d.size * d.width;
+          d.x = side * (touch + (0.5 * shoulders - touch) * open);
+        }
+      }
+      program.set("uHandShape", HAND_SHAPES[state.handShape] ?? 0);
+      program.set("uHandWidth", drawR.width, drawL.width);
       for (const [name, d] of [["R", drawR], ["L", drawL]] as const) {
         program.set(`uHand${name}`, d.x, d.y, d.turn, d.size);
         program.set(`uFinger${name}`, d.c0, d.c1, d.c2, d.c3);

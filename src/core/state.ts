@@ -13,7 +13,7 @@ import { BODIES, type BodyName } from "./parts/bodies.ts";
 import { FIGURES, allowed, type Character, type FigureName, type Pair } from "./parts/figure.ts";
 import { HEADS, type HeadName } from "./parts/heads.ts";
 import type { Pad, Vec } from "./types.ts";
-import { POSE_NAMES, type PoseName } from "./hands.ts";
+import { HAND_SHAPE_NAMES, POSE_NAMES, type HandShapeName, type PoseName } from "./hands.ts";
 
 export type Form = "figure" | "ball";
 
@@ -33,6 +33,8 @@ export type VisiState = {
   hands: PoseName;
   /** Where the pointing hand points, -1 to 1 each way from the figure's middle, or null for the pose's own place. */
   pointAt: Vec | null;
+  /** The hands' shape: classic, cartoon, mitten, paw, orb, slender, chunky or star. */
+  handShape: HandShapeName;
 };
 
 /** A set of changes made as one. A part left out stays as it is. */
@@ -106,6 +108,8 @@ export type VisiStore<Name extends string = never> = {
   hands: (pose: PoseName) => void;
   /** Points a hand towards a place, -1 to 1 each way from the figure's middle (positive is right and up). Null puts the hands away. */
   point: (at: Vec | null) => void;
+  /** Changes the hands' shape. */
+  handShape: (shape: HandShapeName) => void;
   /**
    * While speaking, ask for any accent or leave out the kind to let Visi pick.
    * While listening, ask for `soft-nod`, `tilt`, `shake` or `glance` by name.
@@ -252,6 +256,7 @@ export function createVisi<Name extends string = never>(options: VisiOptions<Nam
     spikiness: unit(options.spikiness ?? SPIKINESS),
     hands: "away",
     pointAt: null,
+    handShape: "classic",
   };
   const listeners = new Set<() => void>();
   let returning: ReturnType<typeof setTimeout> | null = null;
@@ -342,6 +347,10 @@ export function createVisi<Name extends string = never>(options: VisiOptions<Nam
     hands(pose) {
       if (!(POSE_NAMES as readonly unknown[]).includes(pose)) throw new Error(`visi: no hand pose named ${shown(pose)}. The poses are ${POSE_NAMES.join(", ")}`);
       if (pose !== state.hands || state.pointAt !== null) change({ hands: pose, pointAt: null });
+    },
+    handShape(shape) {
+      if (!(HAND_SHAPE_NAMES as readonly unknown[]).includes(shape)) throw new Error(`visi: no hand shape named ${shown(shape)}. The shapes are ${HAND_SHAPE_NAMES.join(", ")}`);
+      if (shape !== state.handShape) change({ handShape: shape });
     },
     point(at) {
       if (at === null) {

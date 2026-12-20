@@ -24,6 +24,8 @@ export type HandPose = {
   spread: number;
   /** 0 hidden, 1 shown. */
   show: number;
+  /** How wide the hand looks: 1 the palm faces the viewer, smaller is turned side-on. */
+  width: number;
 };
 
 /** A movement a pose makes on its own while it is held. */
@@ -43,6 +45,7 @@ const hand = (part: Partial<HandPose> & Pick<HandPose, "x" | "y">): HandPose => 
   thumbAngle: 40,
   spread: 0.3,
   show: 1,
+  width: 1,
   ...part,
 });
 const away = (x: number): HandPose => hand({ x, y: -0.32, curl: [0.3, 0.35, 0.4, 0.45], thumb: 0.2, spread: 0.1, show: 0 });
@@ -56,7 +59,8 @@ export const POSES = {
   point: { left: away(1.1), right: hand({ x: 1.35, y: 0.02, turn: -80, curl: POINT, thumb: 0.8, thumbAngle: 20, spread: 0 }), motion: "tap", means: "look at this" },
   // The fist turns on its side with the fingers outwards, so the thumb stands straight up.
   "thumbs-up": { left: away(1.1), right: hand({ x: 1.15, y: -0.04, turn: -90, curl: FIST, thumb: 0, thumbAngle: 90, spread: 0 }), motion: "bob", means: "a right answer, well done" },
-  clap: { left: hand({ x: 0.35, y: -0.12, turn: 70, spread: 0.1, thumbAngle: 30 }), right: hand({ x: 0.35, y: -0.12, turn: 70, spread: 0.1, thumbAngle: 30 }), motion: "clap", means: "great work, applause" },
+  // In front of the chest, fingers up, palms turned towards each other. The movement brings them together and apart.
+  clap: { left: hand({ x: 0.5, y: -0.11, turn: -8, spread: 0.05, thumb: 0.2, thumbAngle: 15, width: 0.62 }), right: hand({ x: 0.5, y: -0.11, turn: -8, spread: 0.05, thumb: 0.2, thumbAngle: 15, width: 0.62 }), motion: "clap", means: "great work, applause" },
   count: { left: away(1.1), right: hand({ x: 1.2, y: 0.05, turn: -5, curl: FIST, thumb: 1, spread: 0.5 }), motion: "count", means: "step one, two, three" },
   think: { left: away(1.1), right: hand({ on: "head", x: 0.55, y: -1.15, turn: 35, curl: [0.15, 0.7, 0.8, 0.85], thumb: 0.3, thumbAngle: 60, spread: 0.1 }), motion: "none", means: "thinking, hand on chin" },
   "palms-up": { left: hand({ x: 1.2, y: -0.12, turn: 70, spread: 0.45, thumbAngle: 60 }), right: hand({ x: 1.2, y: -0.12, turn: 70, spread: 0.45, thumbAngle: 60 }), motion: "bob", means: "it depends, a shrug, what do you think" },
@@ -66,6 +70,11 @@ export const POSES = {
   "your-turn": { left: away(1.1), right: hand({ x: 1.25, y: -0.08, turn: -70, spread: 0.2, thumbAngle: 50 }), motion: "none", means: "over to you, your turn" },
   cheer: { left: hand({ x: 1.3, y: 0.22, turn: 10, curl: FIST, thumb: 0.7, spread: 0 }), right: hand({ x: 1.3, y: 0.22, turn: 10, curl: FIST, thumb: 0.7, spread: 0 }), motion: "bob", means: "yes, we did it" },
 } as const satisfies Record<string, Pose>;
+
+/** The shapes a hand can have, with the number the shader knows each by. */
+export const HAND_SHAPES = { classic: 0, cartoon: 1, mitten: 2, paw: 3, orb: 4, slender: 5, chunky: 6, star: 7 } as const;
+export type HandShapeName = keyof typeof HAND_SHAPES;
+export const HAND_SHAPE_NAMES = Object.keys(HAND_SHAPES) as HandShapeName[];
 
 export type PoseName = keyof typeof POSES;
 export const POSE_NAMES = Object.keys(POSES) as PoseName[];
@@ -78,8 +87,8 @@ export function definePose(name: string, pose: Pose): PoseName {
 }
 
 /** The numbers of one hand, flat, so they can be eased one by one. */
-export type HandNumbers = { x: number; y: number; head: number; turn: number; size: number; c0: number; c1: number; c2: number; c3: number; thumb: number; thumbAngle: number; spread: number; show: number };
-export const numbersOf = (h: HandPose): HandNumbers => ({ x: h.x, y: h.y, head: h.on === "head" ? 1 : 0, turn: h.turn, size: h.size, c0: h.curl[0], c1: h.curl[1], c2: h.curl[2], c3: h.curl[3], thumb: h.thumb, thumbAngle: h.thumbAngle, spread: h.spread, show: h.show });
+export type HandNumbers = { x: number; y: number; head: number; turn: number; size: number; c0: number; c1: number; c2: number; c3: number; thumb: number; thumbAngle: number; spread: number; show: number; width: number };
+export const numbersOf = (h: HandPose): HandNumbers => ({ x: h.x, y: h.y, head: h.on === "head" ? 1 : 0, turn: h.turn, size: h.size, c0: h.curl[0], c1: h.curl[1], c2: h.curl[2], c3: h.curl[3], thumb: h.thumb, thumbAngle: h.thumbAngle, spread: h.spread, show: h.show, width: h.width ?? 1 });
 
 /** Eases `now` towards `to`, a share `rate` of the way per second, and writes into `now`. */
 export function easeHand(now: HandNumbers, to: HandNumbers, dt: number, rate = 9) {
@@ -94,10 +103,21 @@ export function moving(motion: HandMotion, clock: number, side: 1 | -1, out: Han
       if (side === 1) out.turn += 22 * Math.sin(clock * 8);
       break;
     case "clap": {
-      // The hands meet and part about twice a second.
-      const open = 0.5 + 0.5 * Math.cos(clock * 12);
-      out.x += 0.55 * open;
-      out.turn -= 12 * open;
+      // About two and a half claps a second. The hands snap together fast, touch for a moment with a small
+      // squash and lift, and part more slowly, as real hands do.
+      const t = (clock * 2.4) % 1;
+      const open = t < 0.28 ? 1 - Math.pow(t / 0.28, 2.2) : t < 0.36 ? 0 : (() => {
+        const u = (t - 0.36) / 0.64;
+        return u * u * (3 - 2 * u);
+      })();
+      const hit = t >= 0.28 && t < 0.36 ? 1 - Math.abs((t - 0.32) / 0.04) : 0;
+      // Apart, each hand is half the shoulders out. Together, the palms just touch in the middle.
+      out.x = 0.11 + 0.42 * open;
+      // The fingers lean in as the palms meet and open out as they part.
+      out.turn += 14 * (1 - open) - 6 * open;
+      out.y += 0.012 * hit;
+      // On the hit the hands flatten a little more, side-on, as palms pressed together look.
+      out.width *= 1 - 0.18 * hit - 0.12 * (1 - open);
       break;
     }
     case "count": {
