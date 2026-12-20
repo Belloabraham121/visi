@@ -225,6 +225,101 @@ export const DANCES = {
       return { sway: 0.01 * Math.sin(b * Math.PI), reachX: 0, reachY: -0.008 * hop, roll: 0.04 * Math.sin(b * Math.PI), nod: 0.05 * hop, sag: 0, right: flat(top), left: flat(!top) };
     },
   },
+  // The chicken: fists tucked by the shoulders, flapping on every beat, the head pecking forward.
+  chicken: {
+    means: "the chicken, flapping and pecking",
+    at: (b) => {
+      const flap = Math.abs(Math.sin(b * Math.PI));
+      const wing = hand({ x: 0.95 + 0.25 * flap, y: -0.08 + 0.1 * flap, turn: -20 - 30 * flap, curl: FIST, thumb: 0.7, spread: 0 });
+      const peck = Math.max(0, Math.sin(b * TAU));
+      return { sway: 0, reachX: 0, reachY: -0.01 * peck, roll: 0, nod: 0.14 * peck, sag: -0.01 * flap, right: wing, left: wing };
+    },
+  },
+  // The carlton: both open hands swing together from side to side at the waist, the head going the other way.
+  carlton: {
+    means: "the carlton, hands swinging together",
+    at: (b) => {
+      const s = Math.sin(b * Math.PI);
+      const swing = (x: number) => hand({ x, y: -0.22 + 0.06 * Math.abs(s), turn: -30 * s, curl: [0.1, 0.1, 0.15, 0.2], thumb: 0.3, spread: 0.1 });
+      return { sway: 0.02 * s, reachX: -0.02 * s, reachY: 0, roll: -0.08 * s, nod: 0, sag: 0, right: swing(0.7 - 0.6 * s), left: swing(0.7 + 0.6 * s) };
+    },
+  },
+  // The cabbage patch: both fists stir a big circle in front of the chest together.
+  "cabbage-patch": {
+    means: "the cabbage patch, fists stirring",
+    at: (b) => {
+      const ph = (b * TAU) / 2;
+      const cx = 0.25 * Math.cos(ph);
+      const cy = -0.08 + 0.07 * Math.sin(ph);
+      const fist = (x: number) => hand({ x, y: cy, turn: 20, curl: FIST, thumb: 0.6, spread: 0 });
+      return { sway: 0.025 * Math.cos(ph), reachX: 0.015 * Math.cos(ph), reachY: 0.008 * Math.sin(ph), roll: 0.08 * Math.cos(ph), nod: 0.03 * Math.sin(ph), sag: 0, right: fist(0.45 - cx * 2), left: fist(0.45 + cx * 2) };
+    },
+  },
+  // The lasso: one hand spins a rope above the head, the other on the hip, with a little bounce.
+  lasso: {
+    means: "the lasso, spinning overhead",
+    at: (b) => {
+      const ph = b * TAU;
+      const spin = hand({ x: 0.8 + 0.3 * Math.cos(ph), y: 0.42 + 0.05 * Math.sin(ph), turn: -20 + 25 * Math.cos(ph), curl: POINT, thumb: 0.7, thumbAngle: 20, spread: 0 });
+      const hip = hand({ x: 1.15, y: -0.28, turn: 120, curl: [0.5, 0.5, 0.5, 0.5], thumb: 0.3, spread: 0 });
+      const bob = Math.abs(Math.sin(b * Math.PI));
+      return { sway: 0.01 * Math.cos(ph), reachX: 0, reachY: -0.01 * bob, roll: -0.05, nod: -0.04 + 0.04 * bob, sag: 0, right: spin, left: hip };
+    },
+  },
+  // The conductor: the hands beat a four-count pattern, down, in, out, up, with the head following.
+  conductor: {
+    means: "the conductor, beating four",
+    at: (b) => {
+      const i = Math.floor(b) % 4;
+      const t = ease(Math.min(1, (b % 1) * 2.5));
+      const spots = [
+        { x: 0.9, y: 0.25 },
+        { x: 0.85, y: -0.15 },
+        { x: 0.3, y: -0.05 },
+        { x: 1.3, y: -0.05 },
+      ];
+      const from = spots[(i + 3) % 4]!;
+      const to = spots[i]!;
+      const x = from.x + (to.x - from.x) * t;
+      const y = from.y + (to.y - from.y) * t;
+      const baton = hand({ x, y, turn: -30, curl: [0.4, 0.6, 0.7, 0.75], thumb: 0.8, thumbAngle: 20, spread: 0 });
+      const lead = hand({ x: 1.35, y: 0.0 + 0.05 * Math.sin(b * Math.PI / 2), turn: 70, curl: [0.1, 0.1, 0.15, 0.2], thumb: 0.3, spread: 0.3 });
+      return { sway: 0, reachX: 0.01 * (x - 0.9), reachY: 0.01 * y, roll: 0, nod: -0.1 * (y - 0.05), sag: 0, right: baton, left: lead };
+    },
+  },
+  // The bus driver: both hands on a big wheel, turning it one way and then the other.
+  "bus-driver": {
+    means: "the bus driver, turning the wheel",
+    at: (b) => {
+      const a = 0.6 * Math.sin((b * Math.PI) / 2);
+      // The right hand is on the screen's left. A hand's x is its distance out from the middle on its own side.
+      const grip = (ang: number, mirror: 1 | -1) =>
+        hand({ x: mirror * 0.85 * Math.cos(ang), y: -0.2 + 0.12 * Math.sin(ang), turn: -mirror * a * 57, curl: [0.75, 0.8, 0.85, 0.9], thumb: 0.8, spread: 0 });
+      return { sway: -0.02 * a, reachX: -0.02 * a, reachY: 0, roll: -0.1 * a, nod: 0.03, sag: 0, right: grip(Math.PI * 0.85 + a, -1), left: grip(Math.PI * 0.15 + a, 1) };
+    },
+  },
+  // The concert sway: both hands high in the air, swaying slowly from side to side, two beats each way.
+  concert: {
+    means: "hands in the air, swaying",
+    at: (b) => {
+      const s = Math.sin((b * Math.PI) / 2);
+      const high = (x: number, turn: number) => hand({ x, y: 0.4 - 0.03 * Math.abs(s), turn, curl: [0.05, 0.05, 0.1, 0.15], thumb: 0.2, spread: 0.6 });
+      return { sway: 0.03 * s, reachX: 0.02 * s, reachY: 0.01, roll: 0.12 * s, nod: -0.06, sag: -0.01, right: high(0.95 - 0.35 * s, 25 * s), left: high(0.95 + 0.35 * s, -25 * s) };
+    },
+  },
+  // The monkey: the hands climb a rope above the head, one over the other.
+  monkey: {
+    means: "the monkey, climbing up",
+    at: (b) => {
+      const reach = (p: number) => {
+        const t = p % 2;
+        const up = t < 1 ? ease(t) : 1 - ease(t - 1);
+        return hand({ x: 0.45, y: 0.3 + 0.13 * up, turn: 10, curl: [0.55 - 0.45 * up, 0.6 - 0.45 * up, 0.65 - 0.45 * up, 0.7 - 0.45 * up], thumb: 0.5, spread: 0 });
+      };
+      const s = Math.sin(b * Math.PI);
+      return { sway: 0.015 * s, reachX: 0.01 * s, reachY: 0.01, roll: 0.06 * s, nod: -0.05, sag: 0, right: reach(b), left: reach(b + 1) };
+    },
+  },
 } as const satisfies Record<string, Dance>;
 
 export type DanceName = keyof typeof DANCES;
