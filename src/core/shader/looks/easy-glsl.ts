@@ -260,7 +260,9 @@ vec4 lookOpArt(Look L) {
   float w = clamp(0.8 - l * 0.7, 0.12, 0.8);
   vec3 c = vec3(smoothstep(w - 0.06, w + 0.06, f));
   c = mix(c, vec3(0.0), lookOutline(L, 3.0));
-  c = mix(c, vec3(1.0), L.eye);
+  // A black ring and a white core, so the eyes read over the stripes.
+  c = mix(c, vec3(0.0), smoothstep(0.02, 0.2, L.eye));
+  c = mix(c, vec3(1.0), smoothstep(0.55, 0.95, L.eye));
   return vec4(c, L.alpha);
 }
 
