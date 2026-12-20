@@ -1,2 +1,22 @@
 // The paint looks by name, with the number the shader knows each by.
-export const PAINT_LOOKS = {} as const satisfies Record<string, number>;
+export const PAINT_LOOKS = {
+  watercolor: 30,
+  gouache: 31,
+  impasto: 32,
+  impressionism: 33,
+  "post-impressionism": 34,
+  expressionism: 35,
+  baroque: 36,
+  rococo: 37,
+  gothic: 38,
+  byzantine: 39,
+  claymation: 40,
+  cubism: 41,
+  futurism: 42,
+  collage: 43,
+  constructivism: 44,
+  "art-nouveau": 45,
+  steampunk: 46,
+  "street-art": 47,
+  isometric: 48,
+} as const satisfies Record<string, number>;
