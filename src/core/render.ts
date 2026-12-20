@@ -11,6 +11,7 @@ import { createProgram } from "./gl.ts";
 import { melting, newMelt } from "./melt.ts";
 import { feelingAt, feelingsFor } from "./pad.ts";
 import { labStamp } from "./lab.ts";
+import { danceAt, type DanceName } from "./dances.ts";
 import { BALL_BOUNDS, BALL_DEFAULT, BALL_MOTIONS, BALL_SHAPES, BALL_SURFACES, CHARGE_TIME } from "./balls.ts";
 import { HAND_SHAPES, POSES, easeHand, moving as handMoving, numbersOf, type HandMotion, type HandNumbers, type HandPose, type Pose } from "./hands.ts";
 import { LOOKS, type LookName } from "./shader/looks/index.ts";
@@ -147,6 +148,9 @@ export function mount(canvas: HTMLCanvasElement, visi: { readonly state: VisiSta
   let seenLab = labStamp();
   // Seconds the ball has been out, for its motion, and how far a charge has filled.
   let ballTime = 0;
+  // How far into a dance the figure is, 0 to 1, and the last dance, so it can fade out.
+  let danceWeight = 0;
+  let lastDance: DanceName | null = null;
   let ballCharge = 0;
   // The hands as drawn: where each is on the screen in units, its turn in radians and size, and its fingers. They ease to each pose.
   const handsNow = { right: numbersOf(POSES.away.right), left: numbersOf(POSES.away.left), started: false };
@@ -338,14 +342,19 @@ export function mount(canvas: HTMLCanvasElement, visi: { readonly state: VisiSta
     program.set("uBody", figure.top, figure.base, figure.neck, figure.widest);
     // The head tips sideways when curious. A turn alone does not lean it: the
     // chin swings towards the look and the skull stays over the neck.
-    const turn = [yaw, mind.head.y * range * 0.6 - drawn.nod, mind.tilt + drawn.roll] as const;
+    // A dance moves the whole figure to its beat; it fades in and out over half a second.
+    danceWeight = still ? (state.dance ? 1 : 0) : Math.min(1, Math.max(0, danceWeight + (state.dance ? dt : -dt) * 2));
+    if (state.dance) lastDance = state.dance;
+    const dancing = lastDance && danceWeight > 0 ? danceAt(lastDance, still ? 0 : clock) : null;
+    const dw = dancing ? danceWeight : 0;
+    const turn = [yaw, mind.head.y * range * 0.6 - drawn.nod - dw * (dancing?.nod ?? 0), mind.tilt + drawn.roll + dw * (dancing?.roll ?? 0)] as const;
     program.set("uTurn", ...turn);
     program.set("uOpen", mind.openLeft, mind.openRight);
     const gazeX = (mind.gaze.x + drawn.gazeX + dart) * GAZE_REACH.x * figure.wide;
     const gazeY = (mind.gaze.y + drawn.gazeY + 0.3 * dart) * GAZE_REACH.y * figure.half;
     program.set("uGaze", gazeX, gazeY);
-    program.set("uSway", mind.body.x * BODY_SWAY + accentSway(accents));
-    program.set("uReach", headX * HEAD_REACH.x + 0.0035 * tremble, mind.head.y * HEAD_REACH.y + drawn.lift + 0.016 * bounce + 0.02 * pop);
+    program.set("uSway", mind.body.x * BODY_SWAY + accentSway(accents) + dw * (dancing?.sway ?? 0));
+    program.set("uReach", headX * HEAD_REACH.x + 0.0035 * tremble + dw * (dancing?.reachX ?? 0), mind.head.y * HEAD_REACH.y + drawn.lift + 0.016 * bounce + 0.02 * pop + dw * (dancing?.reachY ?? 0));
     program.set("uZoom", 1 + LEAN_ZOOM * temperament.leanIn * mind.interest + drawn.lean);
     // The eyes. A feeling can only grow them as far as the face has room.
     const eyes = figure.eyes;
@@ -369,7 +378,7 @@ export function mount(canvas: HTMLCanvasElement, visi: { readonly state: VisiSta
     // The jaw is the head's own at CHIN_DRAWN and fills out from there.
     program.set("uChin", clamp01((p.chin + feel.chin - CHIN_DRAWN) / (1 - CHIN_DRAWN)));
     program.set("uTall", headTall);
-    program.set("uSag", drawn.sag - 0.012 * bounce);
+    program.set("uSag", drawn.sag - 0.012 * bounce + dw * (dancing?.sag ?? 0));
 
     // The hands. Each pose says where a hand goes on the body or the head; that becomes a place on the screen here,
     // so the hands keep their place as the character, the feeling and the head's lean change.
@@ -381,7 +390,8 @@ export function mount(canvas: HTMLCanvasElement, visi: { readonly state: VisiSta
       const shoulders = Math.max(0.16, figure.widest * feel.shoulders);
       const place = (h: HandPose, side: 1 | -1): HandNumbers => {
         const n = numbersOf(h);
-        const body = { x: side * h.x * shoulders, y: figure.top + h.y - drawn.sag };
+        // Hands held by the body go with it as it sways in a dance.
+        const body = { x: side * h.x * shoulders + dw * (dancing?.sway ?? 0), y: figure.top + h.y - drawn.sag - dw * (dancing?.sag ?? 0) };
         const head = { x: side * h.x * figure.wide * headWide + headAtX, y: h.y * figure.half * headTall + headAtY };
         const at = h.on === "head" ? head : body;
         n.x = at.x;
@@ -412,18 +422,29 @@ export function mount(canvas: HTMLCanvasElement, visi: { readonly state: VisiSta
         Object.assign(goal, { c0: open.c0, c1: open.c1, c2: open.c2, c3: open.c3, thumb: open.thumb, spread: open.spread, show: 1 });
         Object.assign(side === 1 ? goalR : goalL, other);
       }
+      // While it dances, the dance holds the hands, blended in as the dance fades in.
+      if (dancing && dw > 0) {
+        const dr = place(dancing.right, -1);
+        const dl = place(dancing.left, 1);
+        for (const key of Object.keys(goalR) as (keyof HandNumbers)[]) {
+          goalR[key] += (dr[key] - goalR[key]) * dw;
+          goalL[key] += (dl[key] - goalL[key]) * dw;
+        }
+      }
       if (!handsNow.started || still) {
         Object.assign(handsNow.right, goalR);
         Object.assign(handsNow.left, goalL);
         handsNow.started = true;
       } else {
-        easeHand(handsNow.right, goalR, dt);
-        easeHand(handsNow.left, goalL, dt);
+        // A dance's hands follow the beat closely; a pose eases in more slowly.
+        const rate = dw > 0.5 ? 28 : 9;
+        easeHand(handsNow.right, goalR, dt, rate);
+        easeHand(handsNow.left, goalL, dt, rate);
       }
       const drawR = { ...handsNow.right };
       const drawL = { ...handsNow.left };
-      if (!still) {
-        // A pose's own movement, in the hand's own share of the shoulders, then back to units.
+      if (!still && dw <= 0.5) {
+        // A pose's own movement (a dance brings its own), in the hand's own share of the shoulders, then back to units.
         const motion: HandMotion = state.hands === "point" && state.pointAt ? "tap" : pose.motion;
         for (const [d, side] of [[drawR, -1], [drawL, 1]] as const) {
           const base = { ...d };
@@ -441,7 +462,7 @@ export function mount(canvas: HTMLCanvasElement, visi: { readonly state: VisiSta
         }
       }
       // A clap meets in the middle whatever the shoulders' width: the palms' inner edges just touch.
-      if (!still && pose.motion === "clap" && state.hands === "clap") {
+      if (!still && dw <= 0.5 && pose.motion === "clap" && state.hands === "clap") {
         for (const [d, side] of [[drawR, -1], [drawL, 1]] as const) {
           const share = Math.abs(d.x) / shoulders;
           const open = Math.min(1, Math.max(0, (share - 0.11) / 0.42));

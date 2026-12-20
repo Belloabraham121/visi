@@ -15,6 +15,7 @@ import { HEADS, type HeadName } from "./parts/heads.ts";
 import type { Pad, Vec } from "./types.ts";
 import { HAND_SHAPE_NAMES, POSE_NAMES, type HandShapeName, type PoseName } from "./hands.ts";
 import { BALL_DEFAULT, BALL_MOTION_NAMES, BALL_SHAPE_NAMES, BALL_SURFACE_NAMES, type BallLook } from "./balls.ts";
+import { DANCE_NAMES, type DanceName } from "./dances.ts";
 
 export type Form = "figure" | "ball";
 
@@ -38,6 +39,8 @@ export type VisiState = {
   handShape: HandShapeName;
   /** The ball it folds into while working: its shape, surface and motion. */
   ball: BallLook;
+  /** A dance it is doing, or null. While it dances, the dance moves the hands. */
+  dance: DanceName | null;
 };
 
 /** A set of changes made as one. A part left out stays as it is. */
@@ -115,6 +118,8 @@ export type VisiStore<Name extends string = never> = {
   handShape: (shape: HandShapeName) => void;
   /** Changes the ball's look. Parts left out stay. */
   setBall: (look: Partial<BallLook>) => void;
+  /** Starts a dance, or stops dancing with null. */
+  dance: (name: DanceName | null) => void;
   /**
    * While speaking, ask for any accent or leave out the kind to let Visi pick.
    * While listening, ask for `soft-nod`, `tilt`, `shake` or `glance` by name.
@@ -263,6 +268,7 @@ export function createVisi<Name extends string = never>(options: VisiOptions<Nam
     pointAt: null,
     handShape: "classic",
     ball: { ...BALL_DEFAULT },
+    dance: null,
   };
   const listeners = new Set<() => void>();
   let returning: ReturnType<typeof setTimeout> | null = null;
@@ -353,6 +359,10 @@ export function createVisi<Name extends string = never>(options: VisiOptions<Nam
     hands(pose) {
       if (!(POSE_NAMES as readonly unknown[]).includes(pose)) throw new Error(`visi: no hand pose named ${shown(pose)}. The poses are ${POSE_NAMES.join(", ")}`);
       if (pose !== state.hands || state.pointAt !== null) change({ hands: pose, pointAt: null });
+    },
+    dance(name) {
+      if (name !== null && !(DANCE_NAMES as readonly unknown[]).includes(name)) throw new Error(`visi: no dance named ${shown(name)}. The dances are ${DANCE_NAMES.join(", ")}`);
+      if (name !== state.dance) change({ dance: name, ...(name !== null && state.form === "ball" ? { form: "figure" as const } : {}) });
     },
     setBall(look) {
       const next = { ...state.ball, ...look };

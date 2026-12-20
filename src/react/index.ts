@@ -14,3 +14,4 @@ export { defineHead, defineFeeling, defineGesture, type HeadShape, type FeelingT
 export { LOOKS, LOOK_NAMES, LOOK_TIERS, type LookName } from "../core/shader/looks/index.ts";
 export { POSES, POSE_NAMES, HAND_SHAPE_NAMES, definePose, type PoseName, type Pose, type HandPose, type HandShapeName } from "../core/hands.ts";
 export { BALL_SHAPE_NAMES, BALL_SURFACE_NAMES, BALL_MOTION_NAMES, type BallLook, type BallShapeName, type BallSurfaceName, type BallMotionName } from "../core/balls.ts";
+export { DANCES, DANCE_NAMES, DANCE_BPM, danceAt, type DanceName, type DanceMove } from "../core/dances.ts";
