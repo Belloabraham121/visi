@@ -1,7 +1,7 @@
 // The render loop: reads a visi's state every frame, eases the figure and its
 // feeling towards it, lays the accents and the voice on top, and draws one
 // frame with the shader. No React.
-import { accentBlink, accentFeel, accentLayers, accentPause, accentSway, accentTurn, accented, accenting, askAccent, calmAccents, dueAccents, newAccents, newLayers, pickAccent, restAccents, voicing, type AccentAsk, type Waiting } from "./accents.ts";
+import { accentBlink, accentFeel, accentLayers, accentPause, accentSway, accentTurn, accented, accenting, askAccent, calmAccents, dueAccents, newAccents, newLayers, pickAccent, restAccents, voiceNow, voicing, type AccentAsk, type Waiting } from "./accents.ts";
 import { ACTIVITY_VALUES, isTalking, layered } from "./activities.ts";
 import { BALL, BODY_PATCHES, BODY_SWAY, CHIN_DRAWN, DEFAULTS, DRIFT, FUR_HEIGHT, GAZE_REACH, HEAD_REACH, LEAN_ZOOM, MORPH_TIME, PACE, PALING_FULL, PATCH_BODY, POP, POP_FULL, POP_REACH, SPROUTS_FULL, type Params } from "./data.ts";
 import { EASED, FEELINGS, FEELING_NAMES, copyFeeling, drifting, easeNumbers, feelEased, settleFeeling, settleNumbers, type Feeling } from "./feelings.ts";
@@ -13,7 +13,7 @@ import { feelingAt, feelingsFor } from "./pad.ts";
 import { labStamp } from "./lab.ts";
 import { danceAt, routineAt, type DanceName, type Routine } from "./dances.ts";
 import { BALL_BOUNDS, BALL_DEFAULT, BALL_MOTIONS, BALL_SHAPES, BALL_SURFACES, CHARGE_TIME } from "./balls.ts";
-import { HAND_SHAPES, POSES, easeHand, moving as handMoving, numbersOf, type HandMotion, type HandNumbers, type HandPose, type Pose } from "./hands.ts";
+import { HAND_SHAPES, POSES, easeHand, talkingHands, moving as handMoving, numbersOf, type HandMotion, type HandNumbers, type HandPose, type Pose } from "./hands.ts";
 import { LOOKS, type LookName } from "./shader/looks/index.ts";
 
 /** A colour as three numbers 0 to 1, or null when it is not a six-digit hex colour. */
@@ -150,6 +150,7 @@ export function mount(canvas: HTMLCanvasElement, visi: { readonly state: VisiSta
   let ballTime = 0;
   // How far into a dance the figure is, 0 to 1, and the last dance, so it can fade out.
   let danceWeight = 0;
+  let talkWeight = 0;
   let lastDance: DanceName | null = null;
   let lastRoutine: Routine | null = null;
   let routineFrom = 0;
@@ -435,6 +436,19 @@ export function mount(canvas: HTMLCanvasElement, visi: { readonly state: VisiSta
         Object.assign(goal, { c0: open.c0, c1: open.c1, c2: open.c2, c3: open.c3, thumb: open.thumb, spread: open.spread, show: 1 });
         Object.assign(side === 1 ? goalR : goalL, other);
       }
+      // While it speaks, whole, with its hands free, they come up and move with the voice: a gesture a phrase, a beat a word.
+      const free = state.talkingHands && speaking && whole && state.hands === "away";
+      talkWeight = still ? (free ? 1 : 0) : Math.min(1, Math.max(0, talkWeight + (free ? dt * 3 : -dt * 2)));
+      if (talkWeight > 0) {
+        const v = voiceNow(accents);
+        const talk = talkingHands(v.phrases, still ? 0 : v.beat, still ? 1 : v.phrase);
+        const tr = place(talk.right, -1);
+        const tl = place(talk.left, 1);
+        for (const key of Object.keys(goalR) as (keyof HandNumbers)[]) {
+          goalR[key] += (tr[key] - goalR[key]) * talkWeight;
+          goalL[key] += (tl[key] - goalL[key]) * talkWeight;
+        }
+      }
       // While it dances, the dance holds the hands, blended in as the dance fades in.
       if (dancing && dw > 0) {
         const dr = place(dancing.right, -1);
@@ -449,8 +463,8 @@ export function mount(canvas: HTMLCanvasElement, visi: { readonly state: VisiSta
         Object.assign(handsNow.left, goalL);
         handsNow.started = true;
       } else {
-        // A dance's hands follow the beat closely; a pose eases in more slowly.
-        const rate = dw > 0.5 ? 28 : 9;
+        // A dance's hands follow the beat closely, talking hands follow the words, and a pose eases in more slowly.
+        const rate = dw > 0.5 ? 28 : talkWeight > 0.5 ? 16 : 9;
         easeHand(handsNow.right, goalR, dt, rate);
         easeHand(handsNow.left, goalL, dt, rate);
       }

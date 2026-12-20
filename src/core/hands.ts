@@ -153,3 +153,32 @@ export function moving(motion: HandMotion, clock: number, side: 1 | -1, out: Han
       break;
   }
 }
+
+// Talking hands: while it speaks with its hands free, they come up and move with the voice. Each phrase takes
+// one of these, in turn, and every loud word gives the hands a small beat: down a little, the fingers opening.
+const low = hand({ x: 1.15, y: -0.3, turn: 15, curl: [0.25, 0.3, 0.35, 0.4], thumb: 0.15, spread: 0.15 });
+const open = (beat: number, x = 1.05) => hand({ x, y: -0.12 - 0.045 * beat, turn: -35 - 12 * beat, curl: [0.12, 0.15, 0.2, 0.25], thumb: 0.15, thumbAngle: 50, spread: 0.35 + 0.3 * beat });
+const pinch = (beat: number) => hand({ x: 0.95, y: -0.06 - 0.05 * beat, turn: -15 - 8 * beat, curl: [0.6, 0.75, 0.85, 0.9], thumb: 0.75, thumbAngle: 25, spread: 0 });
+const chop = (beat: number) => hand({ x: 0.85, y: -0.1 - 0.05 * beat, turn: -8, curl: [0.05, 0.05, 0.08, 0.1], thumb: 0.6, thumbAngle: 10, spread: 0, width: 0.55 });
+const spread = (beat: number) => hand({ x: 1.12, y: -0.05 - 0.04 * beat, turn: -20 - 10 * beat, curl: OPEN, thumb: 0, thumbAngle: 60, spread: 0.7 + 0.3 * beat });
+
+/** The gestures a phrase can take: where both hands are, for a beat from 0 (between words) to 1 (a loud word). */
+export const TALK_GESTURES = {
+  offer: (beat: number) => ({ right: open(beat), left: open(beat * 0.8) }),
+  "explain-right": (beat: number) => ({ right: open(beat, 1.1), left: low }),
+  chop: (beat: number) => ({ right: chop(beat), left: chop(beat * 0.9) }),
+  "pinch-right": (beat: number) => ({ right: pinch(beat), left: low }),
+  "explain-left": (beat: number) => ({ right: low, left: open(beat, 1.1) }),
+  spread: (beat: number) => ({ right: spread(beat), left: spread(beat * 0.85) }),
+} as const;
+export type TalkGestureName = keyof typeof TALK_GESTURES;
+export const TALK_GESTURE_NAMES = Object.keys(TALK_GESTURES) as TalkGestureName[];
+
+/** The talking hands for the nth phrase at a beat. Between phrases, while it takes a breath, the hands sink towards rest. */
+export function talkingHands(phrases: number, beat: number, phrase: number) {
+  const n = TALK_GESTURE_NAMES.length;
+  const name = TALK_GESTURE_NAMES[((phrases % n) + n) % n]!;
+  const pose = TALK_GESTURES[name](beat);
+  const sink = (h: HandPose): HandPose => ({ ...h, y: h.y + (low.y - h.y) * (1 - phrase) * 0.6 });
+  return { name, right: sink(pose.right), left: sink(pose.left) };
+}

@@ -43,6 +43,8 @@ export type VisiState = {
   dance: DanceName | null;
   /** A routine it is doing (dances one after another, looping), or null. */
   routine: Routine | null;
+  /** Whether the hands come up and move with the voice while it speaks with no pose, dance or pointing. On at the start. */
+  talkingHands: boolean;
 };
 
 /** A set of changes made as one. A part left out stays as it is. */
@@ -124,6 +126,8 @@ export type VisiStore<Name extends string = never> = {
   dance: (name: DanceName | null) => void;
   /** Starts a routine, by name or as a list of dances and beats, or stops it with null. It loops. */
   routine: (routine: RoutineName | Routine | null) => void;
+  /** Turns the talking hands on or off. */
+  talkingHands: (on: boolean) => void;
   /**
    * While speaking, ask for any accent or leave out the kind to let Visi pick.
    * While listening, ask for `soft-nod`, `tilt`, `shake` or `glance` by name.
@@ -274,6 +278,7 @@ export function createVisi<Name extends string = never>(options: VisiOptions<Nam
     ball: { ...BALL_DEFAULT },
     dance: null,
     routine: null,
+    talkingHands: true,
   };
   const listeners = new Set<() => void>();
   let returning: ReturnType<typeof setTimeout> | null = null;
@@ -368,6 +373,10 @@ export function createVisi<Name extends string = never>(options: VisiOptions<Nam
     dance(name) {
       if (name !== null && !(DANCE_NAMES as readonly unknown[]).includes(name)) throw new Error(`visi: no dance named ${shown(name)}. The dances are ${DANCE_NAMES.join(", ")}`);
       if (name !== state.dance || state.routine !== null) change({ dance: name, routine: null, ...(name !== null && state.form === "ball" ? { form: "figure" as const } : {}) });
+    },
+    talkingHands(on) {
+      if (typeof on !== "boolean") throw new Error(`visi: talkingHands takes true or false, not ${shown(on)}`);
+      if (on !== state.talkingHands) change({ talkingHands: on });
     },
     routine(routine) {
       if (routine === null) {

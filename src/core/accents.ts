@@ -618,7 +618,7 @@ export type Accents = {
   /** Seconds after firing at which a blink follows the accent in flight. Null for none. */
   blink: number | null;
   /** The voice: how loud it is asked to be, or null for a voice with no words, how many times its full size it is shown at, and the springs that follow the loudness times that size. */
-  voice: { level: number | null; amount: number; clock: number; quiet: number; side: number; quick: Follower; head: Follower; phrase: Follower; tilt: Follower };
+  voice: { level: number | null; amount: number; clock: number; quiet: number; side: number; phrases: number; quick: Follower; head: Follower; phrase: Follower; tilt: Follower };
 };
 type Follower = { value: number; speed: number };
 const follower = (): Follower => ({ value: 0, speed: 0 });
@@ -638,7 +638,7 @@ export function newAccents(): Accents {
     swell: { value: 0, speed: 0 },
     ripple: null,
     blink: null,
-    voice: { level: 0, amount: 0, clock: 0, quiet: VOICE.breath, side: -1, quick: follower(), head: follower(), phrase: follower(), tilt: follower() },
+    voice: { level: 0, amount: 0, clock: 0, quiet: VOICE.breath, side: -1, phrases: 0, quick: follower(), head: follower(), phrase: follower(), tilt: follower() },
   };
 }
 
@@ -859,6 +859,16 @@ export function voicing(state: Accents, level: number | null, amount: number) {
   state.voice.amount = Math.max(0, amount);
 }
 
+/**
+ * The voice just now, for the hands: `beat` follows the loudness quickly and `phrase` is 1 inside a phrase and 0 in a
+ * breath, both 0 to 1 whatever the voice's size; `phrases` counts the phrases begun so far.
+ */
+export function voiceNow(state: Accents) {
+  const { amount, quick, phrase, phrases } = state.voice;
+  const per = amount > 1e-6 ? 1 / amount : 0;
+  return { beat: Math.min(1, Math.max(0, quick.value * per)), phrase: Math.min(1, Math.max(0, phrase.value * per)), phrases };
+}
+
 /** How loud a voice with no words is, `clock` seconds in: a bump for each syllable, in phrases with a breath between. */
 export function babble(clock: number) {
   const { syllables, phrases, breaths } = VOICE.babble;
@@ -944,7 +954,10 @@ export function accenting(state: Accents, dt: number) {
     voice.clock += step;
     const loud = voice.level === null ? babble(voice.clock) : voice.level;
     if (loud > 0) {
-      if (voice.quiet >= VOICE.breath) voice.side = -voice.side;
+      if (voice.quiet >= VOICE.breath) {
+        voice.side = -voice.side;
+        voice.phrases++;
+      }
       voice.quiet = 0;
     } else voice.quiet += step;
     const talking = voice.quiet < VOICE.breath ? voice.amount : 0;
