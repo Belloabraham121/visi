@@ -11,7 +11,7 @@ import { createProgram } from "./gl.ts";
 import { melting, newMelt } from "./melt.ts";
 import { feelingAt, feelingsFor } from "./pad.ts";
 import { labStamp } from "./lab.ts";
-import { danceAt, type DanceName } from "./dances.ts";
+import { danceAt, routineAt, type DanceName, type Routine } from "./dances.ts";
 import { BALL_BOUNDS, BALL_DEFAULT, BALL_MOTIONS, BALL_SHAPES, BALL_SURFACES, CHARGE_TIME } from "./balls.ts";
 import { HAND_SHAPES, POSES, easeHand, moving as handMoving, numbersOf, type HandMotion, type HandNumbers, type HandPose, type Pose } from "./hands.ts";
 import { LOOKS, type LookName } from "./shader/looks/index.ts";
@@ -151,6 +151,8 @@ export function mount(canvas: HTMLCanvasElement, visi: { readonly state: VisiSta
   // How far into a dance the figure is, 0 to 1, and the last dance, so it can fade out.
   let danceWeight = 0;
   let lastDance: DanceName | null = null;
+  let lastRoutine: Routine | null = null;
+  let routineFrom = 0;
   let ballCharge = 0;
   // The hands as drawn: where each is on the screen in units, its turn in radians and size, and its fingers. They ease to each pose.
   const handsNow = { right: numbersOf(POSES.away.right), left: numbersOf(POSES.away.left), started: false };
@@ -343,9 +345,20 @@ export function mount(canvas: HTMLCanvasElement, visi: { readonly state: VisiSta
     // The head tips sideways when curious. A turn alone does not lean it: the
     // chin swings towards the look and the skull stays over the neck.
     // A dance moves the whole figure to its beat; it fades in and out over half a second.
-    danceWeight = still ? (state.dance ? 1 : 0) : Math.min(1, Math.max(0, danceWeight + (state.dance ? dt : -dt) * 2));
-    if (state.dance) lastDance = state.dance;
-    const dancing = lastDance && danceWeight > 0 ? danceAt(lastDance, still ? 0 : clock) : null;
+    // A routine plays its dances one after another from the moment it starts.
+    const playing = state.dance !== null || state.routine !== null;
+    danceWeight = still ? (playing ? 1 : 0) : Math.min(1, Math.max(0, danceWeight + (playing ? dt : -dt) * 2));
+    if (state.dance) {
+      lastDance = state.dance;
+      lastRoutine = null;
+    }
+    // Once a stopped routine has faded out, starting it again starts it from the top.
+    if (!playing && danceWeight <= 0) lastRoutine = null;
+    if (state.routine && state.routine !== lastRoutine) {
+      lastRoutine = state.routine;
+      routineFrom = clock;
+    }
+    const dancing = danceWeight <= 0 ? null : lastRoutine ? routineAt(lastRoutine, still ? 0 : clock - routineFrom) : lastDance ? danceAt(lastDance, still ? 0 : clock) : null;
     const dw = dancing ? danceWeight : 0;
     const turn = [yaw, mind.head.y * range * 0.6 - drawn.nod - dw * (dancing?.nod ?? 0), mind.tilt + drawn.roll + dw * (dancing?.roll ?? 0)] as const;
     program.set("uTurn", ...turn);

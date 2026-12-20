@@ -1,6 +1,6 @@
 import { Component, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Visi, createVisi, useVisi, FEELING_NAMES, ACCENT_NAMES, ACTIVITY_NAMES, FIGURE_NAMES, HEAD_NAMES, BODY_NAMES, LOOK_TIERS, POSE_NAMES, POSES, HAND_SHAPE_NAMES, DANCE_NAMES, DANCES, BALL_SHAPE_NAMES, BALL_SURFACE_NAMES, BALL_MOTION_NAMES } from 'visi-react';
+import { Visi, createVisi, useVisi, FEELING_NAMES, ACCENT_NAMES, ACTIVITY_NAMES, FIGURE_NAMES, HEAD_NAMES, BODY_NAMES, LOOK_TIERS, POSE_NAMES, POSES, HAND_SHAPE_NAMES, DANCE_NAMES, DANCES, ROUTINE_NAMES, ROUTINES, BALL_SHAPE_NAMES, BALL_SURFACE_NAMES, BALL_MOTION_NAMES } from 'visi-react';
 import { isTalking } from 'visi-core/activities.ts';
 import { FIGURES, allowed } from 'visi-core/parts/figure.ts';
 import { Studio, loadLab } from './studio.jsx';
@@ -400,10 +400,15 @@ function App() {
             <label className="lbl">Hand shape</label>
             <Chips items={HAND_SHAPE_NAMES} active={state.handShape} onPick={(s) => { visi.handShape(s); if (state.hands === 'away') visi.hands('wave'); setCaption({ title: `${pretty(s)} hands`, text: 'A different shape of hand. Every pose works with it.' }); }} />
             <label className="lbl">Dance</label>
-            <Chips items={['stop', ...DANCE_NAMES]} active={state.dance ?? 'stop'} onPick={(d) => {
+            <Chips items={['stop', ...DANCE_NAMES]} active={state.dance ?? (state.routine ? null : 'stop')} onPick={(d) => {
               if (d === 'stop') { visi.dance(null); setCaption({ title: 'Stop dancing', text: 'The dance eases out over half a second.' }); return; }
               visi.dance(d);
               setCaption({ title: pretty(d), text: `Dance: ${DANCES[d].means}, at 112 beats a minute.` });
+            }} />
+            <label className="lbl">Routine</label>
+            <Chips items={ROUTINE_NAMES} active={ROUTINE_NAMES.find((r) => ROUTINES[r] === state.routine)} onPick={(r) => {
+              visi.routine(r);
+              setCaption({ title: pretty(r), text: `Routine: ${ROUTINES[r].map((s) => pretty(s.dance)).join(', then ')}. It loops, and each dance blends into the next.` });
             }} />
             <label className="lbl">Point at</label>
             <div className="point-pad">

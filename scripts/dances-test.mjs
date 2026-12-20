@@ -1,0 +1,84 @@
+// Checks the dances and routines: every dance gives finite numbers, routines play their parts in order and loop,
+// a routine blends smoothly from one dance into the next, and visi.routine() checks what it is given.
+// Usage: node scripts/dances-test.mjs
+const dir = new URL("../src/core/", import.meta.url);
+const { DANCES, DANCE_NAMES, DANCE_BPM, danceAt, ROUTINES, ROUTINE_NAMES, routineAt, routineDanceAt } = await import(new URL("dances.ts", dir));
+const { createVisi } = await import(new URL("state.ts", dir));
+
+let failed = 0;
+const check = (what, ok, detail = "") => {
+  if (!ok) failed++;
+  console.log(`${ok ? "ok  " : "FAIL"} ${what}${detail === "" ? "" : `: ${detail}`}`);
+};
+const thrown = (run) => {
+  try {
+    run();
+    return null;
+  } catch (error) {
+    return error.message;
+  }
+};
+const numbers = (move) => [move.sway, move.reachX, move.reachY, move.roll, move.nod, move.sag, ...[move.right, move.left].flatMap((h) => [h.x, h.y, h.turn, h.size, ...h.curl, h.thumb, h.thumbAngle, h.spread, h.show, h.width])];
+const beat = 60 / DANCE_BPM;
+const same = (a, b) => a.length === b.length && a.every((v, i) => Math.abs(v - b[i]) < 1e-6);
+
+check("there are 32 dances", DANCE_NAMES.length === 32, String(DANCE_NAMES.length));
+for (const name of DANCE_NAMES) {
+  let ok = true;
+  for (let t = 0; t < 16; t += 0.137) if (!numbers(danceAt(name, t)).every(Number.isFinite)) ok = false;
+  check(`${name} gives finite numbers`, ok);
+  check(`${name} says what it means`, typeof DANCES[name].means === "string" && DANCES[name].means.length > 0);
+}
+
+for (const name of ROUTINE_NAMES) {
+  const steps = ROUTINES[name];
+  check(`routine ${name} names only real dances`, steps.every((s) => DANCE_NAMES.includes(s.dance)));
+  // Halfway through each part, the routine is that dance exactly.
+  let start = 0;
+  let inOrder = true;
+  for (const s of steps) {
+    const mid = (start + s.beats / 2) * beat;
+    if (routineDanceAt(steps, mid) !== s.dance) inOrder = false;
+    if (!same(numbers(routineAt(steps, mid)), numbers(DANCES[s.dance].at((mid * DANCE_BPM) / 60)))) inOrder = false;
+    start += s.beats;
+  }
+  check(`routine ${name} plays its parts in order`, inOrder);
+  check(`routine ${name} loops`, routineDanceAt(steps, (start + 0.5) * beat) === steps[0].dance);
+  // Across each change of dance: a beat before it, still the old dance; at it, all the new one; between, part of each.
+  let blends = true;
+  let at = 0;
+  steps.forEach((s, i) => {
+    at += s.beats;
+    const next = steps[(i + 1) % steps.length];
+    if (next.dance === s.dance) return;
+    const before = (at - 1) * beat - 1e-6;
+    const end = at * beat;
+    const mid = (at - 0.5) * beat;
+    if (!same(numbers(routineAt(steps, before)), numbers(DANCES[s.dance].at((before * DANCE_BPM) / 60)))) blends = false;
+    const a0 = numbers(DANCES[s.dance].at((mid * DANCE_BPM) / 60));
+    const a1 = numbers(DANCES[next.dance].at((mid * DANCE_BPM) / 60));
+    const m = numbers(routineAt(steps, mid));
+    if (!m.every((v, k) => Math.abs(v - (a0[k] + a1[k]) / 2) < 1e-6)) blends = false;
+    const n = numbers(routineAt(steps, end));
+    const n1 = numbers(DANCES[next.dance].at((end * DANCE_BPM) / 60));
+    if (!n.every((v, k) => Math.abs(v - n1[k]) < 1e-6)) blends = false;
+  });
+  check(`routine ${name} blends each dance into the next over a beat`, blends);
+}
+
+const visi = createVisi({ figure: "visitor" });
+visi.routine("party");
+check("routine() by name starts it and stops any dance", visi.state.routine === ROUTINES.party && visi.state.dance === null);
+visi.dance("robot");
+check("dance() stops the routine", visi.state.routine === null && visi.state.dance === "robot");
+visi.routine([{ dance: "wave", beats: 4 }, { dance: "dab", beats: 4 }]);
+check("routine() takes a list of dances", visi.state.routine?.length === 2 && visi.state.dance === null);
+visi.routine(null);
+check("routine(null) stops it", visi.state.routine === null);
+check("routine() refuses an unknown name", /no routine named/.test(thrown(() => visi.routine("nope")) ?? ""));
+check("routine() refuses an unknown dance", /no dance named/.test(thrown(() => visi.routine([{ dance: "nope", beats: 4 }])) ?? ""));
+check("routine() refuses a part under 2 beats", /at least 2 beats/.test(thrown(() => visi.routine([{ dance: "wave", beats: 1 }])) ?? ""));
+check("routine() refuses an empty list", /at least one dance/.test(thrown(() => visi.routine([])) ?? ""));
+
+console.log(failed ? `${failed} failed` : "all passed");
+process.exit(failed ? 1 : 0);

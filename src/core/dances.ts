@@ -320,6 +320,97 @@ export const DANCES = {
       return { sway: 0.015 * s, reachX: 0.01 * s, reachY: 0.01, roll: 0.06 * s, nod: -0.05, sag: 0, right: reach(b), left: reach(b + 1) };
     },
   },
+  // Walk like an Egyptian: flat hands, one high and one low, swapping every two beats, the head sliding side to side.
+  egyptian: {
+    means: "walk like an Egyptian, the head sliding",
+    at: (b) => {
+      const swap = Math.floor(b / 2) % 2 === 0;
+      const t = ease(Math.min(1, (b % 2) * 3));
+      const high = (on: boolean) => {
+        const k = on ? t : 1 - t;
+        return hand({ x: 1.15, y: -0.2 + 0.45 * k, turn: -90, curl: OPEN, thumb: 0.9, thumbAngle: 5, spread: 0, width: 0.75 });
+      };
+      const slide = step(b * 2, [0, 1, 0, -1]);
+      return { sway: 0, reachX: 0.03 * slide, reachY: 0, roll: 0, nod: 0, sag: 0, right: high(swap), left: high(!swap) };
+    },
+  },
+  // Rock on: both hands make the horns and pump on the beat while the head bangs.
+  "rock-on": {
+    means: "rock on, horns up and head banging",
+    at: (b) => {
+      const t = b % 1;
+      const hit = t < 0.15 ? ease(t / 0.15) : 1 - ease((t - 0.15) / 0.85);
+      const horns = hand({ x: 1.15, y: 0.18 + 0.08 * hit, turn: -15, curl: [0, 1, 1, 0], thumb: 1, thumbAngle: 40, spread: 0.6 });
+      return { sway: 0, reachX: 0, reachY: -0.02 * hit, roll: 0, nod: 0.22 * hit - 0.06, sag: 0.012 * hit, right: horns, left: horns };
+    },
+  },
+  // The airplane: arms out flat like wings, banking one way and then the other.
+  airplane: {
+    means: "the airplane, wings banking",
+    at: (b) => {
+      const bank = Math.sin((b * Math.PI) / 2);
+      const wing = (lift: number) => hand({ x: 1.55, y: -0.02 + 0.13 * lift, turn: -90 - 20 * lift, curl: OPEN, thumb: 0.9, thumbAngle: 5, spread: 0 });
+      return { sway: 0.025 * bank, reachX: 0.02 * bank, reachY: 0, roll: 0.16 * bank, nod: 0, sag: 0, right: wing(bank), left: wing(-bank) };
+    },
+  },
+  // The hula: both hands flow out to one side for two beats, then the other, the fingers rippling.
+  hula: {
+    means: "the hula, hands flowing side to side",
+    at: (b) => {
+      const s = Math.sin((b * Math.PI) / 2);
+      const ripple = (p: number) => 0.15 + 0.15 * Math.sin(b * TAU + p);
+      const flow = (x: number, y: number, p: number) => hand({ x, y, turn: -80 + 25 * Math.sin(b * TAU + p), curl: [ripple(p), ripple(p + 0.5), ripple(p + 1), ripple(p + 1.5)], thumb: 0.5, thumbAngle: 15, spread: 0.1 });
+      // Both hands go the same way across the screen: out on one side, across the chest on the other.
+      return { sway: -0.03 * s, reachX: 0.02 * s, reachY: 0, roll: 0.1 * s, nod: 0, sag: 0, right: flow(0.9 - 0.6 * s, -0.08 - 0.04 * s, 0), left: flow(0.9 + 0.6 * s, -0.08 + 0.04 * s, 1.5) };
+    },
+  },
+  // Air guitar: one hand up the neck fretting, the other strumming by the hip, the head nodding hard.
+  "air-guitar": {
+    means: "air guitar, strumming and fretting",
+    at: (b) => {
+      const strum = Math.sin(b * TAU);
+      const fret = step(b, [0, 0.08, 0.04, 0.1]);
+      const neck = hand({ x: 1.5, y: 0.05 + fret, turn: -70, curl: [0.55, 0.7, 0.75, 0.8], thumb: 0.5, spread: 0 });
+      const pick = hand({ x: 0.35, y: -0.2 + 0.05 * strum, turn: 30 + 15 * strum, curl: [0.6, 0.85, 0.9, 0.9], thumb: 0.9, thumbAngle: 20, spread: 0 });
+      const nod = Math.abs(Math.sin(b * Math.PI));
+      return { sway: 0.01, reachX: 0.015, reachY: -0.01 * nod, roll: -0.1, nod: 0.12 * nod, sag: 0.01, right: pick, left: neck };
+    },
+  },
+  // Air drums: fists hitting drums at different heights, two hits a beat, left and right in turn.
+  "air-drums": {
+    means: "air drums, hitting in turn",
+    at: (b) => {
+      const half = b * 2;
+      const which = Math.floor(half) % 2;
+      const t = half % 1;
+      const hit = t < 0.25 ? 1 - ease(t / 0.25) : ease((t - 0.25) / 0.75);
+      const drum = step(b / 2, [0, 1]);
+      const stick = (mine: boolean, high: number) => hand({ x: 0.85 + 0.25 * high, y: -0.12 + 0.08 * high + (mine ? 0.1 * hit : 0.1), turn: mine ? 40 - 30 * hit : 10, curl: FIST, thumb: 0.7, spread: 0 });
+      const bob = Math.abs(Math.sin(b * Math.PI));
+      return { sway: 0, reachX: 0, reachY: -0.01 * bob, roll: 0.05 * (which ? 1 : -1), nod: 0.1 * bob, sag: 0, right: stick(which === 0, drum), left: stick(which === 1, 1 - drum) };
+    },
+  },
+  // The heart: the hands meet over the chest in a heart that beats, the body swaying softly.
+  heart: {
+    means: "a beating heart with the hands",
+    at: (b) => {
+      const t = b % 1;
+      const thump = Math.max(0, Math.sin(t * Math.PI * 4)) * (t < 0.5 ? 1 : 0);
+      const half = hand({ x: 0.3, y: -0.04, turn: 40, size: 1 + 0.15 * thump, curl: [0.45, 0.45, 0.5, 0.55], thumb: 0.1, thumbAngle: 120, spread: 0 });
+      const s = Math.sin((b * Math.PI) / 2);
+      return { sway: 0.015 * s, reachX: 0.01 * s, reachY: 0.005 * thump, roll: 0.08 * s, nod: 0.03 * thump, sag: 0, right: half, left: half };
+    },
+  },
+  // Bollywood: both hands up, the wrists twisting as if turning light bulbs, the shoulders bouncing.
+  bollywood: {
+    means: "bollywood, twisting light bulbs",
+    at: (b) => {
+      const tw = Math.sin(b * TAU);
+      const bulb = (o: number) => hand({ x: 1.05, y: 0.32, turn: 35 * o, curl: [0.15, 0.2, 0.25, 0.3], thumb: 0.3, thumbAngle: 50, spread: 0.6, width: 0.75 + 0.25 * Math.abs(o) });
+      const bounce = Math.abs(Math.sin(b * Math.PI));
+      return { sway: 0.01 * tw, reachX: 0.02 * Math.sin(b * Math.PI), reachY: 0, roll: 0.06 * Math.sin(b * Math.PI), nod: -0.04, sag: -0.015 * bounce, right: bulb(tw), left: bulb(-tw) };
+    },
+  },
 } as const satisfies Record<string, Dance>;
 
 export type DanceName = keyof typeof DANCES;
@@ -328,4 +419,141 @@ export const DANCE_NAMES = Object.keys(DANCES) as DanceName[];
 /** The dance's move at a time in seconds. */
 export function danceAt(name: DanceName, seconds: number): DanceMove {
   return DANCES[name].at((seconds * DANCE_BPM) / 60);
+}
+
+/** One part of a routine: a dance and how many beats it lasts. */
+export type RoutineStep = { dance: DanceName; beats: number };
+export type Routine = readonly RoutineStep[];
+
+/** Routines: dances one after another, looping. Each part lasts a whole number of bars (four beats). */
+export const ROUTINES = {
+  party: [
+    { dance: "groove", beats: 8 },
+    { dance: "disco", beats: 8 },
+    { dance: "raise-the-roof", beats: 4 },
+    { dance: "shimmy", beats: 4 },
+    { dance: "hype", beats: 8 },
+  ],
+  "old-school": [
+    { dance: "twist", beats: 8 },
+    { dance: "swim", beats: 8 },
+    { dance: "monkey", beats: 8 },
+    { dance: "hand-jive", beats: 8 },
+    { dance: "chicken", beats: 8 },
+  ],
+  "street": [
+    { dance: "robot", beats: 8 },
+    { dance: "wave", beats: 8 },
+    { dance: "floss", beats: 4 },
+    { dance: "dab", beats: 4 },
+    { dance: "cabbage-patch", beats: 8 },
+  ],
+  "line-dance": [
+    { dance: "macarena", beats: 16 },
+    { dance: "lasso", beats: 8 },
+    { dance: "clap-along", beats: 8 },
+  ],
+  "show-time": [
+    { dance: "conductor", beats: 8 },
+    { dance: "vogue", beats: 8 },
+    { dance: "carlton", beats: 8 },
+    { dance: "concert", beats: 8 },
+  ],
+  "rock-show": [
+    { dance: "rock-on", beats: 8 },
+    { dance: "air-guitar", beats: 8 },
+    { dance: "air-drums", beats: 8 },
+    { dance: "concert", beats: 8 },
+  ],
+  "world-tour": [
+    { dance: "egyptian", beats: 8 },
+    { dance: "hula", beats: 8 },
+    { dance: "bollywood", beats: 8 },
+    { dance: "airplane", beats: 8 },
+  ],
+  "sweet": [
+    { dance: "heart", beats: 8 },
+    { dance: "wave", beats: 8 },
+    { dance: "groove", beats: 8 },
+  ],
+} as const satisfies Record<string, Routine>;
+
+export type RoutineName = keyof typeof ROUTINES;
+export const ROUTINE_NAMES = Object.keys(ROUTINES) as RoutineName[];
+
+/** Beats one dance takes to blend into the next. */
+const BLEND_BEATS = 1;
+
+const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+function mixHand(a: HandPose, b: HandPose, t: number): HandPose {
+  return {
+    on: t < 0.5 ? a.on : b.on,
+    x: lerp(a.x, b.x, t),
+    y: lerp(a.y, b.y, t),
+    turn: lerp(a.turn, b.turn, t),
+    size: lerp(a.size, b.size, t),
+    curl: [lerp(a.curl[0], b.curl[0], t), lerp(a.curl[1], b.curl[1], t), lerp(a.curl[2], b.curl[2], t), lerp(a.curl[3], b.curl[3], t)],
+    thumb: lerp(a.thumb, b.thumb, t),
+    thumbAngle: lerp(a.thumbAngle, b.thumbAngle, t),
+    spread: lerp(a.spread, b.spread, t),
+    show: lerp(a.show, b.show, t),
+    width: lerp(a.width, b.width, t),
+  };
+}
+/** A move part way from one to another, 0 all the first and 1 all the second. */
+export function mixMoves(a: DanceMove, b: DanceMove, t: number): DanceMove {
+  return {
+    sway: lerp(a.sway, b.sway, t),
+    reachX: lerp(a.reachX, b.reachX, t),
+    reachY: lerp(a.reachY, b.reachY, t),
+    roll: lerp(a.roll, b.roll, t),
+    nod: lerp(a.nod, b.nod, t),
+    sag: lerp(a.sag, b.sag, t),
+    right: mixHand(a.right, b.right, t),
+    left: mixHand(a.left, b.left, t),
+  };
+}
+
+/** Checks a routine: at least one part, every dance real, every part at least two beats. Throws if not. */
+export function checkRoutine(steps: Routine): void {
+  if (!Array.isArray(steps) || steps.length === 0) throw new Error("visi: a routine needs at least one dance");
+  for (const s of steps) {
+    if (!(DANCE_NAMES as readonly unknown[]).includes(s?.dance)) throw new Error(`visi: no dance named ${JSON.stringify(s?.dance)}. The dances are ${DANCE_NAMES.join(", ")}`);
+    if (!Number.isFinite(s.beats) || s.beats < 2) throw new Error(`visi: each part of a routine lasts at least 2 beats, not ${s.beats}`);
+  }
+}
+
+/** The dance a routine is on at a time in seconds from its start, looping. */
+export function routineDanceAt(steps: Routine, seconds: number): DanceName {
+  const total = steps.reduce((n, s) => n + s.beats, 0);
+  let beat = ((((seconds * DANCE_BPM) / 60) % total) + total) % total;
+  for (const s of steps) {
+    if (beat < s.beats) return s.dance;
+    beat -= s.beats;
+  }
+  return steps[steps.length - 1]!.dance;
+}
+
+/**
+ * A routine's move at a time in seconds from its start. It loops. Over the last beat of each part it blends into the next,
+ * every dance kept on the same beat so the hands land in time.
+ */
+export function routineAt(steps: Routine, seconds: number): DanceMove {
+  const beats = (seconds * DANCE_BPM) / 60;
+  const total = steps.reduce((n, s) => n + s.beats, 0);
+  let at = ((beats % total) + total) % total;
+  for (let i = 0; i < steps.length; i++) {
+    const s = steps[i]!;
+    if (at < s.beats || i === steps.length - 1) {
+      const now = DANCES[s.dance].at(beats);
+      const left = s.beats - at;
+      if (left >= BLEND_BEATS) return now;
+      const next = steps[(i + 1) % steps.length]!;
+      if (next.dance === s.dance) return now;
+      const t = 1 - left / BLEND_BEATS;
+      return mixMoves(now, DANCES[next.dance].at(beats), t * t * (3 - 2 * t));
+    }
+    at -= s.beats;
+  }
+  return DANCES[steps[0]!.dance].at(beats);
 }

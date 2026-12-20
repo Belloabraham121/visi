@@ -15,7 +15,7 @@ import { HEADS, type HeadName } from "./parts/heads.ts";
 import type { Pad, Vec } from "./types.ts";
 import { HAND_SHAPE_NAMES, POSE_NAMES, type HandShapeName, type PoseName } from "./hands.ts";
 import { BALL_DEFAULT, BALL_MOTION_NAMES, BALL_SHAPE_NAMES, BALL_SURFACE_NAMES, type BallLook } from "./balls.ts";
-import { DANCE_NAMES, type DanceName } from "./dances.ts";
+import { DANCE_NAMES, ROUTINES, checkRoutine, type DanceName, type Routine, type RoutineName } from "./dances.ts";
 
 export type Form = "figure" | "ball";
 
@@ -41,6 +41,8 @@ export type VisiState = {
   ball: BallLook;
   /** A dance it is doing, or null. While it dances, the dance moves the hands. */
   dance: DanceName | null;
+  /** A routine it is doing (dances one after another, looping), or null. */
+  routine: Routine | null;
 };
 
 /** A set of changes made as one. A part left out stays as it is. */
@@ -120,6 +122,8 @@ export type VisiStore<Name extends string = never> = {
   setBall: (look: Partial<BallLook>) => void;
   /** Starts a dance, or stops dancing with null. */
   dance: (name: DanceName | null) => void;
+  /** Starts a routine, by name or as a list of dances and beats, or stops it with null. It loops. */
+  routine: (routine: RoutineName | Routine | null) => void;
   /**
    * While speaking, ask for any accent or leave out the kind to let Visi pick.
    * While listening, ask for `soft-nod`, `tilt`, `shake` or `glance` by name.
@@ -269,6 +273,7 @@ export function createVisi<Name extends string = never>(options: VisiOptions<Nam
     handShape: "classic",
     ball: { ...BALL_DEFAULT },
     dance: null,
+    routine: null,
   };
   const listeners = new Set<() => void>();
   let returning: ReturnType<typeof setTimeout> | null = null;
@@ -362,7 +367,22 @@ export function createVisi<Name extends string = never>(options: VisiOptions<Nam
     },
     dance(name) {
       if (name !== null && !(DANCE_NAMES as readonly unknown[]).includes(name)) throw new Error(`visi: no dance named ${shown(name)}. The dances are ${DANCE_NAMES.join(", ")}`);
-      if (name !== state.dance) change({ dance: name, ...(name !== null && state.form === "ball" ? { form: "figure" as const } : {}) });
+      if (name !== state.dance || state.routine !== null) change({ dance: name, routine: null, ...(name !== null && state.form === "ball" ? { form: "figure" as const } : {}) });
+    },
+    routine(routine) {
+      if (routine === null) {
+        if (state.routine !== null) change({ routine: null });
+        return;
+      }
+      let steps: Routine;
+      if (typeof routine === "string") {
+        if (!(routine in ROUTINES)) throw new Error(`visi: no routine named ${shown(routine)}. The routines are ${Object.keys(ROUTINES).join(", ")}`);
+        steps = ROUTINES[routine as RoutineName];
+      } else {
+        checkRoutine(routine);
+        steps = routine.map((s) => ({ dance: s.dance, beats: s.beats }));
+      }
+      change({ routine: steps, dance: null, ...(state.form === "ball" ? { form: "figure" as const } : {}) });
     },
     setBall(look) {
       const next = { ...state.ball, ...look };
