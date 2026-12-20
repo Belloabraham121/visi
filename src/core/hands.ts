@@ -26,6 +26,12 @@ export type HandPose = {
   show: number;
   /** How wide the hand looks: 1 the palm faces the viewer, smaller is turned side-on. */
   width: number;
+  /**
+   * Which side faces the viewer: 0 the palm, 1 the back. A hand held up to wave shows its palm, its thumb towards
+   * the figure's middle. A hand making a heart, gripping a wheel or reaching across the body shows its back, and its
+   * thumb is on the other side. Left out, the palm.
+   */
+  back?: number;
 };
 
 /** A movement a pose makes on its own while it is held. */
@@ -62,11 +68,11 @@ export const POSES = {
   // In front of the chest, fingers up, palms turned towards each other. The movement brings them together and apart.
   clap: { left: hand({ x: 0.5, y: -0.11, turn: -8, spread: 0.05, thumb: 0.2, thumbAngle: 15, width: 0.62 }), right: hand({ x: 0.5, y: -0.11, turn: -8, spread: 0.05, thumb: 0.2, thumbAngle: 15, width: 0.62 }), motion: "clap", means: "great work, applause" },
   count: { left: away(1.1), right: hand({ x: 1.2, y: 0.05, turn: -5, curl: FIST, thumb: 1, spread: 0.5 }), motion: "count", means: "step one, two, three" },
-  think: { left: away(1.1), right: hand({ on: "head", x: 0.55, y: -1.15, turn: 35, curl: [0.15, 0.7, 0.8, 0.85], thumb: 0.3, thumbAngle: 60, spread: 0.1 }), motion: "none", means: "thinking, hand on chin" },
+  think: { left: away(1.1), right: hand({ on: "head", x: 0.55, y: -1.15, turn: 35, curl: [0.15, 0.7, 0.8, 0.85], thumb: 0.3, thumbAngle: 60, spread: 0.1, back: 1 }), motion: "none", means: "thinking, hand on chin" },
   "palms-up": { left: hand({ x: 1.2, y: -0.12, turn: 70, spread: 0.45, thumbAngle: 60 }), right: hand({ x: 1.2, y: -0.12, turn: 70, spread: 0.45, thumbAngle: 60 }), motion: "bob", means: "it depends, a shrug, what do you think" },
-  write: { left: away(1.1), right: hand({ x: 1.05, y: -0.1, turn: -40, curl: [0.55, 0.6, 0.85, 0.9], thumb: 0.6, thumbAngle: 15, spread: 0 }), motion: "write", means: "writing or explaining on the board" },
-  "cover-mouth": { left: away(1.1), right: hand({ on: "head", x: 0.1, y: -0.55, turn: 85, curl: [0.1, 0.1, 0.15, 0.2], thumb: 0.2, spread: 0.1 }), motion: "none", means: "startled, oh no" },
-  facepalm: { left: away(1.1), right: hand({ on: "head", x: 0.15, y: 0.15, turn: 160, curl: [0.2, 0.2, 0.25, 0.3], thumb: 0.3, spread: 0.2, size: 1.1 }), motion: "none", means: "a small mistake" },
+  write: { left: away(1.1), right: hand({ x: 1.05, y: -0.1, turn: -40, curl: [0.55, 0.6, 0.85, 0.9], thumb: 0.6, thumbAngle: 15, spread: 0, back: 1 }), motion: "write", means: "writing or explaining on the board" },
+  "cover-mouth": { left: away(1.1), right: hand({ on: "head", x: 0.1, y: -0.55, turn: 85, curl: [0.1, 0.1, 0.15, 0.2], thumb: 0.2, spread: 0.1, back: 1 }), motion: "none", means: "startled, oh no" },
+  facepalm: { left: away(1.1), right: hand({ on: "head", x: 0.15, y: 0.15, turn: 160, curl: [0.2, 0.2, 0.25, 0.3], thumb: 0.3, spread: 0.2, size: 1.1, back: 1 }), motion: "none", means: "a small mistake" },
   "your-turn": { left: away(1.1), right: hand({ x: 1.25, y: -0.08, turn: -70, spread: 0.2, thumbAngle: 50 }), motion: "none", means: "over to you, your turn" },
   cheer: { left: hand({ x: 1.3, y: 0.22, turn: 10, curl: FIST, thumb: 0.7, spread: 0 }), right: hand({ x: 1.3, y: 0.22, turn: 10, curl: FIST, thumb: 0.7, spread: 0 }), motion: "bob", means: "yes, we did it" },
 } as const satisfies Record<string, Pose>;
@@ -87,8 +93,8 @@ export function definePose(name: string, pose: Pose): PoseName {
 }
 
 /** The numbers of one hand, flat, so they can be eased one by one. */
-export type HandNumbers = { x: number; y: number; head: number; turn: number; size: number; c0: number; c1: number; c2: number; c3: number; thumb: number; thumbAngle: number; spread: number; show: number; width: number };
-export const numbersOf = (h: HandPose): HandNumbers => ({ x: h.x, y: h.y, head: h.on === "head" ? 1 : 0, turn: h.turn, size: h.size, c0: h.curl[0], c1: h.curl[1], c2: h.curl[2], c3: h.curl[3], thumb: h.thumb, thumbAngle: h.thumbAngle, spread: h.spread, show: h.show, width: h.width ?? 1 });
+export type HandNumbers = { x: number; y: number; head: number; turn: number; size: number; c0: number; c1: number; c2: number; c3: number; thumb: number; thumbAngle: number; spread: number; show: number; width: number; back: number };
+export const numbersOf = (h: HandPose): HandNumbers => ({ x: h.x, y: h.y, head: h.on === "head" ? 1 : 0, turn: h.turn, size: h.size, c0: h.curl[0], c1: h.curl[1], c2: h.curl[2], c3: h.curl[3], thumb: h.thumb, thumbAngle: h.thumbAngle, spread: h.spread, show: h.show, width: h.width ?? 1, back: h.back ?? 0 });
 
 /** Eases `now` towards `to`, a share `rate` of the way per second, and writes into `now`. */
 export function easeHand(now: HandNumbers, to: HandNumbers, dt: number, rate = 9) {

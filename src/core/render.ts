@@ -485,6 +485,7 @@ export function mount(canvas: HTMLCanvasElement, visi: { readonly state: VisiSta
       }
       program.set("uHandShape", HAND_SHAPES[state.handShape] ?? 0);
       program.set("uHandWidth", drawR.width, drawL.width);
+      program.set("uHandBack", drawR.back, drawL.back);
       for (const [name, d] of [["R", drawR], ["L", drawL]] as const) {
         program.set(`uHand${name}`, d.x, d.y, d.turn, d.size);
         program.set(`uFinger${name}`, d.c0, d.c1, d.c2, d.c3);

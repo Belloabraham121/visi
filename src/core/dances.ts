@@ -23,7 +23,7 @@ export const DANCE_BPM = 112;
 const OPEN = [0, 0, 0, 0] as const;
 const FIST = [1, 1, 1, 1] as const;
 const POINT = [0, 1, 1, 1] as const;
-const hand = (part: Partial<HandPose> & Pick<HandPose, "x" | "y">): HandPose => ({ on: "body", turn: 0, size: 1, curl: OPEN, thumb: 0, thumbAngle: 40, spread: 0.3, show: 1, width: 1, ...part });
+const hand = (part: Partial<HandPose> & Pick<HandPose, "x" | "y">): HandPose => ({ on: "body", turn: 0, size: 1, curl: OPEN, thumb: 0, thumbAngle: 40, spread: 0.3, show: 1, width: 1, back: 0, ...part });
 const TAU = Math.PI * 2;
 const ease = (t: number) => t * t * (3 - 2 * t);
 /** A value that holds still between beats and jumps on each, as a robot's moves do. */
@@ -52,7 +52,7 @@ export const DANCES = {
       const y = up ? -0.05 + 0.4 * t : 0.35 - 0.5 * t;
       const x = up ? 1.0 + 0.4 * t : 1.4 - 0.9 * t;
       const right = hand({ x, y, turn: up ? -25 : 160, curl: POINT, thumb: 0.8, thumbAngle: 20, spread: 0 });
-      const left = hand({ x: 1.15, y: -0.22, turn: 20, curl: FIST, thumb: 0.6, spread: 0 });
+      const left = hand({ x: 1.15, y: -0.22, turn: 20, curl: FIST, thumb: 0.6, spread: 0, back: 1 });
       const hip = Math.sin(b * Math.PI);
       return { sway: 0.03 * hip, reachX: (up ? -0.025 : 0.02) * t, reachY: up ? 0.015 * t : -0.01 * t, roll: up ? -0.12 * t : 0.1 * t, nod: up ? -0.08 * t : 0.06 * t, sag: 0, right, left };
     },
@@ -65,7 +65,7 @@ export const DANCES = {
       const lY = step(b, [-0.25, -0.05, 0.2, -0.05]);
       const rT = step(b, [-90, 0, -90, 180]);
       const lT = step(b, [180, -90, 0, -90]);
-      const flat = (y: number, turn: number) => hand({ x: 1.25, y, turn, curl: OPEN, thumb: 0.9, thumbAngle: 5, spread: 0 });
+      const flat = (y: number, turn: number) => hand({ x: 1.25, y, turn, curl: OPEN, thumb: 0.9, thumbAngle: 5, spread: 0, width: Math.abs(turn) === 90 ? 0.8 : 1 });
       return { sway: step(b, [0, 0.02, 0, -0.02]), reachX: step(b, [0, 0.025, 0, -0.025]), reachY: 0, roll: 0, nod: step(b, [0, 0.06, 0, -0.06]), sag: 0, right: flat(rY, rT), left: flat(lY, lT) };
     },
   },
@@ -104,7 +104,7 @@ export const DANCES = {
     at: (b) => {
       const t = (b + 0.5) % 1;
       const open = t < 0.3 ? 1 - Math.pow(t / 0.3, 2) : t < 0.38 ? 0 : ease((t - 0.38) / 0.62);
-      const c = hand({ x: 0.1 + 0.75 * open, y: -0.1, turn: -8 + 14 * (1 - open), spread: 0.05, thumb: 0.2, thumbAngle: 15, width: 0.62 });
+      const c = hand({ x: 0.1 + 0.75 * open, y: -0.1, turn: -8 + 14 * (1 - open), spread: 0.05, thumb: 0.2, thumbAngle: 15, width: 0.8 });
       const bob = Math.abs(Math.sin(b * Math.PI));
       return { sway: 0, reachX: 0, reachY: -0.015 * bob, roll: 0, nod: 0.08 * bob, sag: 0.012 * bob, right: c, left: c };
     },
@@ -114,7 +114,7 @@ export const DANCES = {
     means: "the twist",
     at: (b) => {
       const s = Math.sin(b * Math.PI);
-      const fist = (o: number) => hand({ x: 1.0 + 0.25 * o, y: -0.18 + 0.03 * o, turn: 30 * o, curl: FIST, thumb: 0.7, spread: 0 });
+      const fist = (o: number) => hand({ x: 1.0 + 0.25 * o, y: -0.18 + 0.03 * o, turn: 30 * o, curl: FIST, thumb: 0.7, spread: 0, back: 1 });
       return { sway: 0.035 * s, reachX: -0.025 * s, reachY: -0.008 * Math.abs(s), roll: -0.1 * s, nod: 0.04 * Math.abs(s), sag: 0, right: fist(-s), left: fist(s) };
     },
   },
@@ -123,7 +123,7 @@ export const DANCES = {
     means: "the floss, fists swinging across",
     at: (b) => {
       const s = Math.sin(b * Math.PI);
-      const fist = (x: number) => hand({ x, y: -0.22, turn: 0, curl: FIST, thumb: 0.7, spread: 0 });
+      const fist = (x: number) => hand({ x, y: -0.22, turn: 0, curl: FIST, thumb: 0.7, spread: 0, back: 1 });
       return { sway: -0.03 * s, reachX: 0.015 * s, reachY: 0, roll: 0.06 * s, nod: 0, sag: 0, right: fist(0.85 - 0.75 * s), left: fist(0.85 + 0.75 * s) };
     },
   },
@@ -133,8 +133,8 @@ export const DANCES = {
     at: (b) => {
       const phase = b % 4;
       const out = phase < 3 ? Math.floor(phase) / 3 + ease(Math.min(1, (phase % 1) * 4)) / 3 : 1 - ease(phase - 3);
-      const head = hand({ x: 0.6, y: 0.26, turn: 70, curl: [0.3, 0.3, 0.35, 0.4], thumb: 0.4, spread: 0.1 });
-      const arm = hand({ x: 0.7 + 0.8 * out, y: 0.02 + 0.04 * out, turn: -95, curl: OPEN, thumb: 0.8, thumbAngle: 10, spread: 0 });
+      const head = hand({ x: 0.6, y: 0.26, turn: 70, curl: [0.3, 0.3, 0.35, 0.4], thumb: 0.4, spread: 0.1, back: 1 });
+      const arm = hand({ x: 0.7 + 0.8 * out, y: 0.02 + 0.04 * out, turn: -95, curl: OPEN, thumb: 0.8, thumbAngle: 10, spread: 0, width: 0.8 });
       return { sway: 0.02 * (out - 0.5), reachX: 0.025 * (out - 0.5), reachY: 0, roll: -0.1 * (out - 0.5), nod: 0.03 * (phase % 1 < 0.25 ? 1 : 0), sag: 0, right: head, left: arm };
     },
   },
@@ -163,7 +163,7 @@ export const DANCES = {
       const t = b % 2;
       const d = t < 0.25 ? ease(t / 0.25) : t < 1.4 ? 1 : 1 - ease((t - 1.4) / 0.6);
       const up = hand({ x: 0.9 + 0.7 * d, y: -0.1 + 0.42 * d, turn: -60 * d, curl: [0.1, 0.1, 0.15, 0.2], thumb: 0.5, spread: 0.1 });
-      const elbow = hand({ x: 0.9 - 1.3 * d, y: -0.1 + 0.3 * d, turn: 60 * d, curl: FIST, thumb: 0.6, spread: 0 });
+      const elbow = hand({ x: 0.9 - 1.3 * d, y: -0.1 + 0.3 * d, turn: 60 * d, curl: FIST, thumb: 0.6, spread: 0, back: 1 });
       const rest = side === 1 ? { right: elbow, left: up } : { right: up, left: elbow };
       return { sway: -0.02 * d * side, reachX: -0.03 * d * side, reachY: -0.02 * d, roll: -0.18 * d * side, nod: 0.2 * d, sag: 0, ...rest };
     },
@@ -173,7 +173,7 @@ export const DANCES = {
     means: "the swim, hands taking turns",
     at: (b) => {
       const ph = (b * TAU) / 2;
-      const stroke = (p: number) => hand({ x: 0.85 + 0.35 * Math.cos(p), y: -0.06 + 0.12 * Math.sin(p), turn: -40 * Math.cos(p), curl: [0.15, 0.1, 0.15, 0.2], thumb: 0.3, spread: 0 });
+      const stroke = (p: number) => hand({ x: 0.85 + 0.35 * Math.cos(p), y: -0.06 + 0.12 * Math.sin(p), turn: -40 * Math.cos(p), curl: [0.15, 0.1, 0.15, 0.2], thumb: 0.3, spread: 0, back: 1 });
       return { sway: 0.015 * Math.sin(ph), reachX: 0.015 * Math.sin(ph), reachY: 0.008 * Math.cos(ph * 2), roll: 0.07 * Math.sin(ph), nod: 0.03 * Math.cos(ph * 2), sag: 0, right: stroke(ph), left: stroke(ph + Math.PI) };
     },
   },
@@ -184,7 +184,7 @@ export const DANCES = {
       const t = b % 1;
       const pump = t < 0.2 ? ease(t / 0.2) : 1 - ease((t - 0.2) / 0.8);
       const fist = hand({ x: 1.0 + 0.15 * pump, y: 0.0 + 0.4 * pump, turn: -10, curl: FIST, thumb: 0.7, spread: 0 });
-      const hip = hand({ x: 1.15, y: -0.28, turn: 120, curl: [0.5, 0.5, 0.5, 0.5], thumb: 0.3, spread: 0 });
+      const hip = hand({ x: 1.15, y: -0.28, turn: 120, curl: [0.5, 0.5, 0.5, 0.5], thumb: 0.3, spread: 0, back: 1 });
       return { sway: 0, reachX: 0.01 * pump, reachY: 0.02 * pump, roll: -0.05 * pump, nod: -0.1 * pump, sag: -0.015 * pump, right: hip, left: fist };
     },
   },
@@ -195,20 +195,20 @@ export const DANCES = {
       const i = Math.floor(b) % 8;
       const t = ease(Math.min(1, (b % 1) * 3));
       const spots = [
-        { x: 1.35, y: 0.0, turn: -90, thumb: 0.9 },
-        { x: 1.35, y: 0.0, turn: -90, thumb: 0.1 },
-        { x: -0.45, y: -0.02, turn: 60, thumb: 0.5 },
-        { x: 0.55, y: 0.28, turn: 70, thumb: 0.4 },
+        { x: 1.35, y: 0.0, turn: -90, thumb: 0.9, back: 0, width: 0.8 },
+        { x: 1.35, y: 0.0, turn: -90, thumb: 0.9, back: 1, width: 0.8 },
+        { x: -0.45, y: -0.02, turn: 60, thumb: 0.5, back: 1, width: 1 },
+        { x: 0.55, y: 0.28, turn: 70, thumb: 0.4, back: 1, width: 1 },
       ];
       // Each hand takes a move two beats after it came to the last one; the right leads, the left follows a beat behind.
       const at = (k: number) => {
         const now = k < 0 ? -1 : Math.floor(k / 2);
         const before = now - 1;
-        const a = before < 0 ? { x: 1.0, y: -0.22, turn: 0, thumb: 0.4 } : spots[before % 4]!;
+        const a = before < 0 ? { x: 1.0, y: -0.22, turn: 0, thumb: 0.4, back: 0, width: 1 } : spots[before % 4]!;
         const c = now < 0 ? a : spots[now % 4]!;
         const moving = k >= 0 && k % 2 === 0 ? t : 1;
         const mix = (p: number, q: number) => p + (q - p) * moving;
-        return hand({ x: mix(a.x, c.x), y: mix(a.y, c.y), turn: mix(a.turn, c.turn), curl: OPEN, thumb: mix(a.thumb, c.thumb), thumbAngle: 15, spread: 0 });
+        return hand({ x: mix(a.x, c.x), y: mix(a.y, c.y), turn: mix(a.turn, c.turn), curl: OPEN, thumb: mix(a.thumb, c.thumb), thumbAngle: 15, spread: 0, back: mix(a.back, c.back), width: mix(a.width, c.width) });
       };
       const hips = i >= 6 ? Math.sin((b % 1) * TAU) : 0;
       return { sway: 0.03 * hips, reachX: -0.015 * hips, reachY: 0, roll: 0.06 * hips, nod: 0.03 * (b % 1 < 0.2 ? 1 : 0), sag: 0, right: at(i), left: at(i - 1) };
@@ -221,7 +221,7 @@ export const DANCES = {
       const top = Math.floor(b * 2) % 2 === 0;
       const t = (b * 2) % 1;
       const hop = Math.sin(t * Math.PI);
-      const flat = (high: boolean) => hand({ x: 0.15, y: (high ? -0.04 : -0.12) + 0.03 * hop * (high ? 1 : -1), turn: 88, curl: [0.1, 0.1, 0.1, 0.15], thumb: 0.7, thumbAngle: 5, spread: 0, width: 0.8 });
+      const flat = (high: boolean) => hand({ x: 0.15, y: (high ? -0.04 : -0.12) + 0.03 * hop * (high ? 1 : -1), turn: 88, curl: [0.1, 0.1, 0.1, 0.15], thumb: 0.7, thumbAngle: 5, spread: 0, width: 0.8, back: 1 });
       return { sway: 0.01 * Math.sin(b * Math.PI), reachX: 0, reachY: -0.008 * hop, roll: 0.04 * Math.sin(b * Math.PI), nod: 0.05 * hop, sag: 0, right: flat(top), left: flat(!top) };
     },
   },
@@ -251,7 +251,7 @@ export const DANCES = {
       const ph = (b * TAU) / 2;
       const cx = 0.25 * Math.cos(ph);
       const cy = -0.08 + 0.07 * Math.sin(ph);
-      const fist = (x: number) => hand({ x, y: cy, turn: 20, curl: FIST, thumb: 0.6, spread: 0 });
+      const fist = (x: number) => hand({ x, y: cy, turn: 20, curl: FIST, thumb: 0.6, spread: 0, back: 1 });
       return { sway: 0.025 * Math.cos(ph), reachX: 0.015 * Math.cos(ph), reachY: 0.008 * Math.sin(ph), roll: 0.08 * Math.cos(ph), nod: 0.03 * Math.sin(ph), sag: 0, right: fist(0.45 - cx * 2), left: fist(0.45 + cx * 2) };
     },
   },
@@ -261,7 +261,7 @@ export const DANCES = {
     at: (b) => {
       const ph = b * TAU;
       const spin = hand({ x: 0.8 + 0.3 * Math.cos(ph), y: 0.42 + 0.05 * Math.sin(ph), turn: -20 + 25 * Math.cos(ph), curl: POINT, thumb: 0.7, thumbAngle: 20, spread: 0 });
-      const hip = hand({ x: 1.15, y: -0.28, turn: 120, curl: [0.5, 0.5, 0.5, 0.5], thumb: 0.3, spread: 0 });
+      const hip = hand({ x: 1.15, y: -0.28, turn: 120, curl: [0.5, 0.5, 0.5, 0.5], thumb: 0.3, spread: 0, back: 1 });
       const bob = Math.abs(Math.sin(b * Math.PI));
       return { sway: 0.01 * Math.cos(ph), reachX: 0, reachY: -0.01 * bob, roll: -0.05, nod: -0.04 + 0.04 * bob, sag: 0, right: spin, left: hip };
     },
@@ -282,7 +282,7 @@ export const DANCES = {
       const to = spots[i]!;
       const x = from.x + (to.x - from.x) * t;
       const y = from.y + (to.y - from.y) * t;
-      const baton = hand({ x, y, turn: -30, curl: [0.4, 0.6, 0.7, 0.75], thumb: 0.8, thumbAngle: 20, spread: 0 });
+      const baton = hand({ x, y, turn: -30, curl: [0.4, 0.6, 0.7, 0.75], thumb: 0.8, thumbAngle: 20, spread: 0, back: 1, width: 0.7 });
       const lead = hand({ x: 1.35, y: 0.0 + 0.05 * Math.sin(b * Math.PI / 2), turn: 70, curl: [0.1, 0.1, 0.15, 0.2], thumb: 0.3, spread: 0.3 });
       return { sway: 0, reachX: 0.01 * (x - 0.9), reachY: 0.01 * y, roll: 0, nod: -0.1 * (y - 0.05), sag: 0, right: baton, left: lead };
     },
@@ -294,7 +294,7 @@ export const DANCES = {
       const a = 0.6 * Math.sin((b * Math.PI) / 2);
       // The right hand is on the screen's left. A hand's x is its distance out from the middle on its own side.
       const grip = (ang: number, mirror: 1 | -1) =>
-        hand({ x: mirror * 0.85 * Math.cos(ang), y: -0.2 + 0.12 * Math.sin(ang), turn: -mirror * a * 57, curl: [0.75, 0.8, 0.85, 0.9], thumb: 0.8, spread: 0 });
+        hand({ x: mirror * 0.85 * Math.cos(ang), y: -0.2 + 0.12 * Math.sin(ang), turn: -mirror * a * 57, curl: [0.75, 0.8, 0.85, 0.9], thumb: 0.8, spread: 0, back: 1 });
       return { sway: -0.02 * a, reachX: -0.02 * a, reachY: 0, roll: -0.1 * a, nod: 0.03, sag: 0, right: grip(Math.PI * 0.85 + a, -1), left: grip(Math.PI * 0.15 + a, 1) };
     },
   },
@@ -314,7 +314,7 @@ export const DANCES = {
       const reach = (p: number) => {
         const t = p % 2;
         const up = t < 1 ? ease(t) : 1 - ease(t - 1);
-        return hand({ x: 0.45, y: 0.3 + 0.13 * up, turn: 10, curl: [0.55 - 0.45 * up, 0.6 - 0.45 * up, 0.65 - 0.45 * up, 0.7 - 0.45 * up], thumb: 0.5, spread: 0 });
+        return hand({ x: 0.45, y: 0.3 + 0.13 * up, turn: 10, curl: [0.55 - 0.45 * up, 0.6 - 0.45 * up, 0.65 - 0.45 * up, 0.7 - 0.45 * up], thumb: 0.5, spread: 0, width: 0.6 });
       };
       const s = Math.sin(b * Math.PI);
       return { sway: 0.015 * s, reachX: 0.01 * s, reachY: 0.01, roll: 0.06 * s, nod: -0.05, sag: 0, right: reach(b), left: reach(b + 1) };
@@ -328,7 +328,7 @@ export const DANCES = {
       const t = ease(Math.min(1, (b % 2) * 3));
       const high = (on: boolean) => {
         const k = on ? t : 1 - t;
-        return hand({ x: 1.15, y: -0.2 + 0.45 * k, turn: -90, curl: OPEN, thumb: 0.9, thumbAngle: 5, spread: 0, width: 0.75 });
+        return hand({ x: 1.15, y: -0.2 + 0.45 * k, turn: -90, curl: OPEN, thumb: 0.9, thumbAngle: 5, spread: 0, width: 0.8 });
       };
       const slide = step(b * 2, [0, 1, 0, -1]);
       return { sway: 0, reachX: 0.03 * slide, reachY: 0, roll: 0, nod: 0, sag: 0, right: high(swap), left: high(!swap) };
@@ -349,7 +349,7 @@ export const DANCES = {
     means: "the airplane, wings banking",
     at: (b) => {
       const bank = Math.sin((b * Math.PI) / 2);
-      const wing = (lift: number) => hand({ x: 1.55, y: -0.02 + 0.13 * lift, turn: -90 - 20 * lift, curl: OPEN, thumb: 0.9, thumbAngle: 5, spread: 0 });
+      const wing = (lift: number) => hand({ x: 1.55, y: -0.02 + 0.13 * lift, turn: -90 - 20 * lift, curl: OPEN, thumb: 0.9, thumbAngle: 5, spread: 0, width: 0.8 });
       return { sway: 0.025 * bank, reachX: 0.02 * bank, reachY: 0, roll: 0.16 * bank, nod: 0, sag: 0, right: wing(bank), left: wing(-bank) };
     },
   },
@@ -359,7 +359,7 @@ export const DANCES = {
     at: (b) => {
       const s = Math.sin((b * Math.PI) / 2);
       const ripple = (p: number) => 0.15 + 0.15 * Math.sin(b * TAU + p);
-      const flow = (x: number, y: number, p: number) => hand({ x, y, turn: -80 + 25 * Math.sin(b * TAU + p), curl: [ripple(p), ripple(p + 0.5), ripple(p + 1), ripple(p + 1.5)], thumb: 0.5, thumbAngle: 15, spread: 0.1 });
+      const flow = (x: number, y: number, p: number) => hand({ x, y, turn: -80 + 25 * Math.sin(b * TAU + p), curl: [ripple(p), ripple(p + 0.5), ripple(p + 1), ripple(p + 1.5)], thumb: 0.5, thumbAngle: 15, spread: 0.1, width: 0.5 });
       // Both hands go the same way across the screen: out on one side, across the chest on the other.
       return { sway: -0.03 * s, reachX: 0.02 * s, reachY: 0, roll: 0.1 * s, nod: 0, sag: 0, right: flow(0.9 - 0.6 * s, -0.08 - 0.04 * s, 0), left: flow(0.9 + 0.6 * s, -0.08 + 0.04 * s, 1.5) };
     },
@@ -370,8 +370,8 @@ export const DANCES = {
     at: (b) => {
       const strum = Math.sin(b * TAU);
       const fret = step(b, [0, 0.08, 0.04, 0.1]);
-      const neck = hand({ x: 1.5, y: 0.05 + fret, turn: -70, curl: [0.55, 0.7, 0.75, 0.8], thumb: 0.5, spread: 0 });
-      const pick = hand({ x: 0.35, y: -0.2 + 0.05 * strum, turn: 30 + 15 * strum, curl: [0.6, 0.85, 0.9, 0.9], thumb: 0.9, thumbAngle: 20, spread: 0 });
+      const neck = hand({ x: 1.5, y: 0.05 + fret, turn: -70, curl: [0.55, 0.7, 0.75, 0.8], thumb: 0.5, spread: 0, width: 0.6 });
+      const pick = hand({ x: 0.35, y: -0.2 + 0.05 * strum, turn: 30 + 15 * strum, curl: [0.6, 0.85, 0.9, 0.9], thumb: 0.9, thumbAngle: 20, spread: 0, back: 1 });
       const nod = Math.abs(Math.sin(b * Math.PI));
       return { sway: 0.01, reachX: 0.015, reachY: -0.01 * nod, roll: -0.1, nod: 0.12 * nod, sag: 0.01, right: pick, left: neck };
     },
@@ -385,18 +385,19 @@ export const DANCES = {
       const t = half % 1;
       const hit = t < 0.25 ? 1 - ease(t / 0.25) : ease((t - 0.25) / 0.75);
       const drum = step(b / 2, [0, 1]);
-      const stick = (mine: boolean, high: number) => hand({ x: 0.85 + 0.25 * high, y: -0.12 + 0.08 * high + (mine ? 0.1 * hit : 0.1), turn: mine ? 40 - 30 * hit : 10, curl: FIST, thumb: 0.7, spread: 0 });
+      const stick = (mine: boolean, high: number) => hand({ x: 0.85 + 0.25 * high, y: -0.12 + 0.08 * high + (mine ? 0.1 * hit : 0.1), turn: mine ? 40 - 30 * hit : 10, curl: FIST, thumb: 0.7, spread: 0, back: 1, width: 0.65 });
       const bob = Math.abs(Math.sin(b * Math.PI));
       return { sway: 0, reachX: 0, reachY: -0.01 * bob, roll: 0.05 * (which ? 1 : -1), nod: 0.1 * bob, sag: 0, right: stick(which === 0, drum), left: stick(which === 1, 1 - drum) };
     },
   },
-  // The heart: the hands meet over the chest in a heart that beats, the body swaying softly.
+  // The heart: the hands meet over the chest in a heart that beats. The fingers point down and in to make its point,
+  // the palms make its two round tops and the thumbs meet in the dip between them. The body sways softly.
   heart: {
     means: "a beating heart with the hands",
     at: (b) => {
       const t = b % 1;
       const thump = Math.max(0, Math.sin(t * Math.PI * 4)) * (t < 0.5 ? 1 : 0);
-      const half = hand({ x: 0.3, y: -0.04, turn: 40, size: 1 + 0.15 * thump, curl: [0.45, 0.45, 0.5, 0.55], thumb: 0.1, thumbAngle: 120, spread: 0 });
+      const half = hand({ x: 0.42, y: -0.04, turn: 140, size: 1.1 + 0.15 * thump, curl: [0.2, 0.2, 0.25, 0.3], thumb: 0, thumbAngle: 65, spread: 0, back: 1 });
       const s = Math.sin((b * Math.PI) / 2);
       return { sway: 0.015 * s, reachX: 0.01 * s, reachY: 0.005 * thump, roll: 0.08 * s, nod: 0.03 * thump, sag: 0, right: half, left: half };
     },
@@ -498,6 +499,7 @@ function mixHand(a: HandPose, b: HandPose, t: number): HandPose {
     spread: lerp(a.spread, b.spread, t),
     show: lerp(a.show, b.show, t),
     width: lerp(a.width, b.width, t),
+    back: lerp(a.back ?? 0, b.back ?? 0, t),
   };
 }
 /** A move part way from one to another, 0 all the first and 1 all the second. */

@@ -27,6 +27,9 @@ float handSmin(float a, float b, float k) {
 // Returns the distance to its outline in x, and how near two parts meet (for the creases between fingers) in y.
 uniform float uHandShape; // 0 classic, 1 cartoon, 2 mitten, 3 paw, 4 orb, 5 slender, 6 chunky, 7 star
 uniform vec2 uHandWidth;  // how wide each hand looks, right and left: 1 palm on, smaller side-on
+uniform vec2 uHandBack;   // which side each hand shows, right and left: 0 the palm, 1 the back. Between, it is turning over
+// Set by handAt for the hand being drawn: 1 while it shows its back.
+float handBackNow = 0.0;
 
 // The numbers of a hand shape: palm half-size and roundness, finger count, length, thickness and spacing, thumb length and thickness.
 struct HandForm { vec2 palm; float round_; float fingers; float len; float thick; float space; float tip; float thumbLen; float thumbThick; };
@@ -121,7 +124,8 @@ vec2 handShape(vec2 q, vec4 curl, vec4 thumb) {
       fing = handSmin(fing, handCapsule(q, knuckle, tip, mix(r * f.tip, r * 0.95, c)), 0.003 * (1.0 - c));
       if (fing < d1) { d2 = d1; d1 = fing; } else if (fing < d2) { d2 = fing; }
       d = handSmin(d, fing, 0.005);
-      if (c > 0.55) fold = min(fold, abs(handCapsule(q, knuckle, tip, r * 0.95)) + 0.004 * (1.0 - c));
+      // From the back the folded fingers are hidden behind the knuckles.
+      if (c > 0.55 && handBackNow < 0.5) fold = min(fold, abs(handCapsule(q, knuckle, tip, r * 0.95)) + 0.004 * (1.0 - c));
     }
   }
   if (f.thumbLen > 0.01) {
@@ -135,15 +139,21 @@ vec2 handShape(vec2 q, vec4 curl, vec4 thumb) {
   return vec2(d, min(d2 - d1, fold));
 }
 
-// One hand placed on the screen. 'mirror' is 1 for the left hand (thumb towards the middle on the right), -1 for the right.
+// One hand placed on the screen. 'mirror' is 1 for the left hand, -1 for the right. Showing its palm with the fingers
+// up, a hand's thumb is towards the figure's middle; showing its back, the thumb is towards the outside.
 vec2 handAt(vec2 p, vec4 at, vec4 curl, vec4 thumb, float mirror) {
   vec2 o = (p - at.xy) / max(at.w, 1e-3);
   o.x *= mirror;
   float c = cos(at.z);
   float s = sin(at.z);
   vec2 q = vec2(c * o.x - s * o.y, s * o.x + c * o.y);
+  // Showing its back, the hand is the mirror image across its fingers: the thumb is on the other side.
+  // Turning over, it goes edge-on half way.
+  float back = clamp(mirror > 0.0 ? uHandBack.y : uHandBack.x, 0.0, 1.0);
+  handBackNow = step(0.5, back);
+  if (back > 0.5) q.x = -q.x;
   // Turned side-on, the hand narrows across its palm.
-  float width = clamp(mirror > 0.0 ? uHandWidth.y : uHandWidth.x, 0.2, 1.5);
+  float width = clamp((mirror > 0.0 ? uHandWidth.y : uHandWidth.x) * max(0.3, abs(1.0 - 2.0 * back)), 0.2, 1.5);
   q.x /= width;
   vec2 h = handShape(q, curl, thumb);
   return vec2(h.x * at.w * min(width, 1.0), h.y * at.w);
