@@ -91,6 +91,8 @@ vec2 handShape(vec2 q, vec4 curl, vec4 thumb) {
   float d = palm;
   float d1 = palm;
   float d2 = 1.0;
+  // The outline of each finger folded over the palm, so a fist shows where its fingers lie.
+  float fold = 1.0;
   // Mitten: the four fingers are one piece; it curls as far as the fingers do on average.
   if (shape > 1.5 && shape < 2.5) {
     float c = 0.25 * (curl.x + curl.y + curl.z + curl.w);
@@ -104,17 +106,22 @@ vec2 handShape(vec2 q, vec4 curl, vec4 thumb) {
       if (fi > f.fingers - 0.5) break;
       float c = i == 0 ? curl.x : (i == 1 ? curl.y : (i == 2 ? curl.z : curl.w));
       float own = f.fingers < 3.5 ? 0.042 : (i == 0 ? 0.04 : (i == 1 ? 0.045 : (i == 2 ? 0.042 : 0.034)));
-      float len = own * f.len * (1.0 - 0.72 * c);
+      float len = own * f.len;
       float r = (i == 3 ? 0.0066 : 0.0076) * f.thick;
       float mid = 0.5 * (f.fingers - 1.0);
-      float a = (fi - mid) * 0.2 * thumb.z;
+      float a = (fi - mid) * 0.2 * thumb.z * (1.0 - c);
       vec2 base = vec2((fi - mid) * 0.0143 * f.space, f.palm.y - 0.008);
-      vec2 tip = base + len * vec2(sin(a), cos(a));
+      vec2 dir = vec2(sin(a), cos(a));
+      // A finger bends at its knuckle. Seen from the front, a curled finger is a short knuckle on top
+      // and its outer half folded down over the palm, so a fist shows a row of knuckles and fingers lying across it.
+      vec2 knuckle = base + dir * len * 0.55 * (1.0 - 0.75 * c);
+      vec2 tip = knuckle + dir * len * 0.45 * cos(c * 3.0);
       // A tapering finger is two pieces: full width near the palm, thinner towards the tip.
-      float fing = handCapsule(q, base, mix(base, tip, 0.55), r);
-      fing = handSmin(fing, handCapsule(q, mix(base, tip, 0.5), tip, r * f.tip), 0.003);
+      float fing = handCapsule(q, base, knuckle, r);
+      fing = handSmin(fing, handCapsule(q, knuckle, tip, mix(r * f.tip, r * 0.95, c)), 0.003 * (1.0 - c));
       if (fing < d1) { d2 = d1; d1 = fing; } else if (fing < d2) { d2 = fing; }
       d = handSmin(d, fing, 0.005);
+      if (c > 0.55) fold = min(fold, abs(handCapsule(q, knuckle, tip, r * 0.95)) + 0.004 * (1.0 - c));
     }
   }
   if (f.thumbLen > 0.01) {
@@ -125,7 +132,7 @@ vec2 handShape(vec2 q, vec4 curl, vec4 thumb) {
     if (th < d1) { d2 = d1; d1 = th; } else if (th < d2) { d2 = th; }
     d = handSmin(d, th, 0.006);
   }
-  return vec2(d, d2 - d1);
+  return vec2(d, min(d2 - d1, fold));
 }
 
 // One hand placed on the screen. 'mirror' is 1 for the left hand (thumb towards the middle on the right), -1 for the right.
