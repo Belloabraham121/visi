@@ -5,6 +5,8 @@ const dir = new URL("../src/core/", import.meta.url);
 const { createVisi, madeOf } = await import(new URL("state.ts", dir));
 const { mount } = await import(new URL("render.ts", dir));
 const { expressTool } = await import(new URL("express.ts", dir));
+const { POSE_NAMES } = await import(new URL("hands.ts", dir));
+const { DANCE_NAMES, ROUTINE_NAMES, ROUTINES } = await import(new URL("dances.ts", dir));
 const { ACCENT_NAMES, ACCENTS, ACCENT } = await import(new URL("accents.ts", dir));
 const { PAD_POINTS } = await import(new URL("pad.ts", dir));
 const { FEELING_NAMES, EASED } = await import(new URL("feelings.ts", dir));
@@ -253,6 +255,33 @@ function fakeCanvas() {
   const named = tool.run({ feeling: "warm" });
   const junk = tool.run("warm");
   check("a call with a number missing, with a name alone or with plain text shows nothing and says what is needed", visi.state === before && [missing, named, junk].every((line) => line.startsWith("No feeling was shown.") && line.includes('"pleasure", "arousal" and "dominance"')), missing);
+}
+
+// The tool: hand poses and dances beside the feeling.
+{
+  const visi = createVisi({ figure: "visitor" });
+  const tool = expressTool(visi);
+  const warm = { pleasure: 0.5, arousal: 0, dominance: 0.25 };
+  check("the tool offers every hand pose with what it means", tool.schema.properties.hands.enum.length === POSE_NAMES.length && tool.schema.properties.hands.description.includes("thumbs-up (a right answer, well done)"));
+  check("the tool offers stop, every dance and every routine", tool.schema.properties.dance.enum.length === 1 + DANCE_NAMES.length + ROUTINE_NAMES.length && tool.schema.properties.dance.enum[0] === "stop" && tool.schema.properties.dance.description.includes("party (groove, then disco"));
+  check("hands and dance are not required", !tool.schema.required.includes("hands") && !tool.schema.required.includes("dance"));
+  const thumbs = tool.run({ ...warm, hands: "Thumbs up" });
+  check("a hand pose is set, written in any case with spaces", visi.state.hands === "thumbs-up" && thumbs.includes("Hands: thumbs-up."), thumbs);
+  const badHands = tool.run({ ...warm, hands: "salute" });
+  check("a wrong hand pose leaves the hands and the feeling and names the poses", visi.state.hands === "thumbs-up" && badHands.includes("nearest to warm") && badHands.includes('"hands" must be one of'), badHands.slice(0, 120));
+  visi.form("ball");
+  const danced = tool.run({ ...warm, dance: "Raise the roof" });
+  check("a dance starts, out of the ball", visi.state.dance === "raise-the-roof" && visi.state.form === "figure" && danced.includes("Dancing raise-the-roof."), danced);
+  const both = tool.run({ ...warm, dance: "party", hands: "wave" });
+  check("a routine starts, and hands given while dancing wait for the dance to stop", visi.state.routine === ROUTINES.party && visi.state.dance === null && visi.state.hands === "wave" && both.includes("Dancing the routine party.") && both.includes("when the dance stops"), both);
+  const stopped = tool.run({ ...warm, dance: "stop" });
+  check("stop ends the routine", visi.state.routine === null && visi.state.dance === null && stopped.includes("Stopped dancing."), stopped);
+  const again = tool.run({ ...warm, dance: "stop" });
+  check("stop when not dancing says so", again.includes("Was not dancing."), again);
+  const badDance = tool.run({ ...warm, dance: "moonwalk", gesture: "tilt" });
+  check("a wrong dance starts nothing, names the dances and still answers for the gesture", visi.state.dance === null && badDance.includes('"dance" must be stop or one of') && badDance.includes("No gesture was made."), badDance.slice(0, 160));
+  const noFeeling = tool.run({ dance: "groove" });
+  check("a dance with no feeling numbers starts nothing", visi.state.dance === null && noFeeling.startsWith("No feeling was shown."), noFeeling);
 }
 
 /**

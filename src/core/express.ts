@@ -1,11 +1,16 @@
-// The tool a language model calls to show a feeling, and a gesture with it.
+// The tool a language model calls to show a feeling, and a gesture, a hand pose or a dance with it.
 // The model gives the feeling as three numbers: pleasure, arousal and dominance.
 // Plain data and one function, so it fits any platform that lets a model call
 // tools. No React, no DOM, no network.
 import { ACCENT_NAMES, LISTENING_ACCENTS, canAccent, type AccentName } from "./accents.ts";
 import { FEELING_NAMES, type FeelingName } from "./feelings.ts";
 import { PAD_POINTS, clampPad, nearestFeeling } from "./pad.ts";
+import { POSES, POSE_NAMES, type PoseName } from "./hands.ts";
+import { DANCES, DANCE_NAMES, ROUTINES, ROUTINE_NAMES, type DanceName, type RoutineName } from "./dances.ts";
 import type { VisiStore } from "./state.ts";
+
+/** Turns what a model wrote for a name ("Thumbs up", "thumbs_up") into the name's own spelling. */
+const named = (value: unknown) => (typeof value === "string" ? value.trim().toLowerCase().replace(/[\s_]+/g, "-") : value);
 
 /** What each named feeling is, in words. The tool's description gives each one with its point, as landmarks for the model. */
 const MEANINGS: Record<FeelingName, string> = {
@@ -75,6 +80,8 @@ export type ExpressTool = {
       dominance: { type: "number"; description: string };
       hold: { type: "number"; description: string };
       gesture: { type: "string"; enum: string[]; description: string };
+      hands: { type: "string"; enum: string[]; description: string };
+      dance: { type: "string"; enum: string[]; description: string };
     };
     required: ["pleasure", "arousal", "dominance"];
     additionalProperties: false;
@@ -91,10 +98,67 @@ export function expressTool(visi: VisiStore): ExpressTool {
   const listening = `While listening, choose from ${LISTENING_ACCENTS.join(", ")}.`;
   const moves = gestures.map((name) => `${name} (${MOVES[name]})`).join(", ");
   const gestured = (value: unknown): value is AccentName => (gestures as string[]).includes(value as string);
+  // Read when the tool is made, so poses added in a studio are offered too.
+  const poses = [...POSE_NAMES];
+  const posed = (value: unknown): value is PoseName => (poses as string[]).includes(value as string);
+  const poseWords = poses.map((name) => `${name} (${POSES[name].means})`).join(", ");
+  const dances = ["stop", ...DANCE_NAMES, ...ROUTINE_NAMES];
+  const danceWords = DANCE_NAMES.map((name) => `${name} (${DANCES[name].means})`).join(", ");
+  const routineWords = ROUTINE_NAMES.map((name) => `${name} (${ROUTINES[name].map((s) => s.dance).join(", then ")})`).join(", ");
+
+  // Each returns the line it adds to the tool's result.
+  const gestureFrom = (gesture: unknown) => {
+    if (!gestured(gesture)) {
+      const available = visi.state.activity === "listening" ? LISTENING_ACCENTS : gestures;
+      return `No gesture was made. "gesture" must be one of ${available.join(", ")}.`;
+    }
+    if (visi.state.form !== "figure") return "No gesture was made. The ball cannot gesture.";
+    if (!canAccent(visi.state.activity, gesture)) {
+      const why = visi.state.activity === "listening" ? listening : "Gestures show only while speaking or listening.";
+      return `No gesture was made. ${why}`;
+    }
+    try {
+      visi.accent(gesture);
+    } catch {
+      return "No gesture was made.";
+    }
+    return `Made the gesture ${gesture}.`;
+  };
+  const danceFrom = (dance: unknown) => {
+    try {
+      if (dance === "stop") {
+        const was = visi.state.dance !== null || visi.state.routine !== null;
+        visi.dance(null);
+        return was ? "Stopped dancing." : "Was not dancing.";
+      }
+      if ((DANCE_NAMES as unknown[]).includes(dance)) {
+        visi.dance(dance as DanceName);
+        return `Dancing ${dance}.`;
+      }
+      if ((ROUTINE_NAMES as unknown[]).includes(dance)) {
+        visi.routine(dance as RoutineName);
+        return `Dancing the routine ${dance}.`;
+      }
+    } catch {
+      return "No dance was started.";
+    }
+    return `No dance was started. "dance" must be stop or one of ${[...DANCE_NAMES, ...ROUTINE_NAMES].join(", ")}.`;
+  };
+  const handsFrom = (pose: unknown) => {
+    if (!posed(pose)) return `The hands did not change. "hands" must be one of ${poses.join(", ")}.`;
+    try {
+      visi.hands(pose);
+    } catch {
+      return "The hands did not change.";
+    }
+    if (visi.state.form !== "figure") return `Set the hands to ${pose}. They show when the figure comes back from the ball.`;
+    if (visi.state.dance !== null || visi.state.routine !== null) return `Set the hands to ${pose}. They show when the dance stops.`;
+    return `Hands: ${pose}.`;
+  };
 
   return {
     name: "express",
-    description: `Shows how you feel on your face in the interface, and a gesture with it if you give one. The user sees it at once. Call it when your feeling changes. Keep writing your reply as usual. You give the feeling as three numbers, each from -1 to 1: pleasure, arousal and dominance, in that order. These feelings sit at these points, and a point between them shows a blend: ${landmarks}.`,
+    description: `Shows how you feel on your face in the interface, and a gesture, a hand pose or a dance with it if you give one. The user sees it at once. Call it when your feeling changes. Keep writing your reply as usual. You give the feeling as three numbers, each from -1 to 1: pleasure, arousal and dominance, in that order. These feelings sit at these points, and a point between them shows a blend: ${landmarks}.`,
     schema: {
       type: "object",
       properties: {
@@ -103,6 +167,8 @@ export function expressTool(visi: VisiStore): ExpressTool {
         dominance: { type: "number", description: AXES.dominance },
         hold: { type: "number", description: `Seconds to show it before the face returns to its resting mood, from ${HOLD.least} to ${HOLD.most}. Leave it out to keep the feeling until the next call.` },
         gesture: { type: "string", enum: gestures, description: `One small movement made now. While speaking, choose any gesture. ${listening} Leave it out in other activities, in ball form or for no gesture. The gestures are ${moves}.` },
+        hands: { type: "string", enum: poses, description: `What the hands do. The pose stays until you send another, so send "away" to put the hands down when it is done. Leave it out to keep the hands as they are. While dancing, the dance moves the hands. The poses are ${poseWords}.` },
+        dance: { type: "string", enum: dances, description: `Starts a dance or a routine, which keeps going until you send "stop". Use it for real joy, a celebration, or when the user asks you to dance; leave it out otherwise. A dance moves the whole body and both hands to a beat. The dances are ${danceWords}. The routines play dances one after another and loop: ${routineWords}.` },
       },
       required: ["pleasure", "arousal", "dominance"],
       additionalProperties: false,
@@ -131,24 +197,14 @@ export function expressTool(visi: VisiStore): ExpressTool {
       }
       const at = `pleasure ${feeling.pleasure}, arousal ${feeling.arousal}, dominance ${feeling.dominance}, nearest to ${nearestFeeling(feeling)}`;
       const showing = hold === undefined ? `Showing ${at}.` : `Showing ${at}, for ${hold} seconds.`;
-      // A gesture is extra. A wrong one leaves the feeling shown.
-      if (fields.gesture === undefined || fields.gesture === null || fields.gesture === "") return showing;
-      const gesture = typeof fields.gesture === "string" ? fields.gesture.trim().toLowerCase().replace(/[\s_]+/g, "-") : fields.gesture;
-      if (!gestured(gesture)) {
-        const available = visi.state.activity === "listening" ? LISTENING_ACCENTS : gestures;
-        return `${showing} No gesture was made. "gesture" must be one of ${available.join(", ")}.`;
-      }
-      if (visi.state.form !== "figure") return `${showing} No gesture was made. The ball cannot gesture.`;
-      if (!canAccent(visi.state.activity, gesture)) {
-        const why = visi.state.activity === "listening" ? listening : "Gestures show only while speaking or listening.";
-        return `${showing} No gesture was made. ${why}`;
-      }
-      try {
-        visi.accent(gesture);
-      } catch {
-        return `${showing} No gesture was made.`;
-      }
-      return `${showing} Made the gesture ${gesture}.`;
+      // A gesture, a hand pose and a dance are extra. A wrong one leaves the feeling shown and the others made.
+      const said = [showing];
+      const given_ = (value: unknown) => value !== undefined && value !== null && value !== "";
+      if (given_(fields.gesture)) said.push(gestureFrom(named(fields.gesture)));
+      // The dance comes first: dancing takes the figure out of the ball, and while it dances it moves the hands itself.
+      if (given_(fields.dance)) said.push(danceFrom(named(fields.dance)));
+      if (given_(fields.hands)) said.push(handsFrom(named(fields.hands)));
+      return said.join(" ");
     },
   };
 }
