@@ -11,6 +11,7 @@ import { createProgram } from "./gl.ts";
 import { melting, newMelt } from "./melt.ts";
 import { feelingAt, feelingsFor } from "./pad.ts";
 import { labStamp } from "./lab.ts";
+import { POSES, easeHand, moving as handMoving, numbersOf, type HandMotion, type HandNumbers, type HandPose, type Pose } from "./hands.ts";
 import { LOOKS, type LookName } from "./shader/looks/index.ts";
 
 /** A colour as three numbers 0 to 1, or null when it is not a six-digit hex colour. */
@@ -143,6 +144,8 @@ export function mount(canvas: HTMLCanvasElement, visi: { readonly state: VisiSta
   let to = figure;
   let morph = 1;
   let seenLab = labStamp();
+  // The hands as drawn: where each is on the screen in units, its turn in radians and size, and its fingers. They ease to each pose.
+  const handsNow = { right: numbersOf(POSES.away.right), left: numbersOf(POSES.away.left), started: false };
   const bytes = new Uint8Array(SAMPLES * 3 * 4);
   let ranges = tableFor(figure, bytes);
   program.table("uOutline", 0, ranges.width, ranges.height, ranges.bytes);
@@ -363,6 +366,81 @@ export function mount(canvas: HTMLCanvasElement, visi: { readonly state: VisiSta
     program.set("uChin", clamp01((p.chin + feel.chin - CHIN_DRAWN) / (1 - CHIN_DRAWN)));
     program.set("uTall", headTall);
     program.set("uSag", drawn.sag - 0.012 * bounce);
+
+    // The hands. Each pose says where a hand goes on the body or the head; that becomes a place on the screen here,
+    // so the hands keep their place as the character, the feeling and the head's lean change.
+    {
+      const pose: Pose = (POSES as Record<string, Pose>)[state.hands] ?? POSES.away;
+      const headAtX = mind.body.x * BODY_SWAY + accentSway(accents) + headX * HEAD_REACH.x;
+      const headAtY = mind.head.y * HEAD_REACH.y + drawn.lift + 0.016 * bounce + 0.02 * pop;
+      const scale = 1.35 * Math.min(1.3, Math.max(0.75, Math.sqrt(figure.wide * figure.half) / 0.14));
+      const shoulders = Math.max(0.16, figure.widest * feel.shoulders);
+      const place = (h: HandPose, side: 1 | -1): HandNumbers => {
+        const n = numbersOf(h);
+        const body = { x: side * h.x * shoulders, y: figure.top + h.y - drawn.sag };
+        const head = { x: side * h.x * figure.wide * headWide + headAtX, y: h.y * figure.half * headTall + headAtY };
+        const at = h.on === "head" ? head : body;
+        n.x = at.x;
+        n.y = at.y;
+        // A positive turn sends the fingers towards the figure's middle.
+        n.turn = (-h.turn * Math.PI) / 180;
+        n.size = h.size * scale;
+        n.thumbAngle = (h.thumbAngle * Math.PI) / 180;
+        return n;
+      };
+      const goalR = place(pose.right, -1);
+      const goalL = place(pose.left, 1);
+      // Pointing: the hand on the target's side reaches out towards it, its first finger along the line.
+      if (state.hands === "point" && state.pointAt) {
+        const target = { x: state.pointAt.x * 0.6, y: headAtY + state.pointAt.y * 0.5 };
+        const side: 1 | -1 = target.x >= 0 ? 1 : -1;
+        const goal = side === 1 ? goalL : goalR;
+        const from = { x: side * shoulders * 1.05, y: figure.top - 0.02 };
+        // The hand stays near the shoulder and the finger does the reaching.
+        const reach = 0.25;
+        goal.x = from.x + (target.x - from.x) * reach;
+        goal.y = from.y + (target.y - from.y) * reach;
+        const dx = (target.x - goal.x) * side;
+        const dy = target.y - goal.y;
+        goal.turn = Math.atan2(dy, dx) - Math.PI / 2;
+        const other = place(POSES.away.left, side === 1 ? -1 : 1);
+        const open = numbersOf(POSES.point.right);
+        Object.assign(goal, { c0: open.c0, c1: open.c1, c2: open.c2, c3: open.c3, thumb: open.thumb, spread: open.spread, show: 1 });
+        Object.assign(side === 1 ? goalR : goalL, other);
+      }
+      if (!handsNow.started || still) {
+        Object.assign(handsNow.right, goalR);
+        Object.assign(handsNow.left, goalL);
+        handsNow.started = true;
+      } else {
+        easeHand(handsNow.right, goalR, dt);
+        easeHand(handsNow.left, goalL, dt);
+      }
+      const drawR = { ...handsNow.right };
+      const drawL = { ...handsNow.left };
+      if (!still) {
+        // A pose's own movement, in the hand's own share of the shoulders, then back to units.
+        const motion: HandMotion = state.hands === "point" && state.pointAt ? "tap" : pose.motion;
+        for (const [d, side] of [[drawR, -1], [drawL, 1]] as const) {
+          const base = { ...d };
+          const shares = { ...d, x: Math.abs(d.x) / shoulders, y: 0, turn: 0 };
+          handMoving(motion, clock, side === -1 ? 1 : -1, shares);
+          d.x = base.x + side * (shares.x - Math.abs(base.x) / shoulders) * shoulders;
+          d.y = base.y + shares.y;
+          d.turn = base.turn - (shares.turn * Math.PI) / 180;
+          d.c0 = shares.c0;
+          d.c1 = shares.c1;
+          d.c2 = shares.c2;
+          d.c3 = shares.c3;
+          d.thumb = shares.thumb;
+        }
+      }
+      for (const [name, d] of [["R", drawR], ["L", drawL]] as const) {
+        program.set(`uHand${name}`, d.x, d.y, d.turn, d.size);
+        program.set(`uFinger${name}`, d.c0, d.c1, d.c2, d.c3);
+        program.set(`uThumb${name}`, d.thumb, d.thumbAngle, d.spread, clamp01(d.show));
+      }
+    }
     program.set("uFlowed", flowDrawn.x, flowDrawn.y, flowDrawn.swirl);
     const flowSize = Math.hypot(feel.flowX, feel.flowY) || 1;
     program.set("uFlow", feel.flowX / flowSize, feel.flowY / flowSize, feel.swirl);

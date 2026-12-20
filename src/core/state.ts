@@ -12,7 +12,8 @@ import { PAD_POINTS, padFor } from "./pad.ts";
 import { BODIES, type BodyName } from "./parts/bodies.ts";
 import { FIGURES, allowed, type Character, type FigureName, type Pair } from "./parts/figure.ts";
 import { HEADS, type HeadName } from "./parts/heads.ts";
-import type { Pad } from "./types.ts";
+import type { Pad, Vec } from "./types.ts";
+import { POSE_NAMES, type PoseName } from "./hands.ts";
 
 export type Form = "figure" | "ball";
 
@@ -28,6 +29,10 @@ export type VisiState = {
   form: Form;
   /** How tall the spikes stand on the figure and on the ball, 0 to 1. */
   spikiness: number;
+  /** What the hands are doing: a pose's name. "away" shows none. */
+  hands: PoseName;
+  /** Where the pointing hand points, -1 to 1 each way from the figure's middle, or null for the pose's own place. */
+  pointAt: Vec | null;
 };
 
 /** A set of changes made as one. A part left out stays as it is. */
@@ -97,6 +102,10 @@ export type VisiStore<Name extends string = never> = {
   celebrate: () => void;
   /** Sets any activity by name. Throws for an unknown name. */
   doing: (activity: Activity) => void;
+  /** Puts the hands in a pose: wave, point, thumbs-up, clap and more. "away" hides them. */
+  hands: (pose: PoseName) => void;
+  /** Points a hand towards a place, -1 to 1 each way from the figure's middle (positive is right and up). Null puts the hands away. */
+  point: (at: Vec | null) => void;
   /**
    * While speaking, ask for any accent or leave out the kind to let Visi pick.
    * While listening, ask for `soft-nod`, `tilt`, `shake` or `glance` by name.
@@ -241,6 +250,8 @@ export function createVisi<Name extends string = never>(options: VisiOptions<Nam
     activity: "idle",
     form: "figure",
     spikiness: unit(options.spikiness ?? SPIKINESS),
+    hands: "away",
+    pointAt: null,
   };
   const listeners = new Set<() => void>();
   let returning: ReturnType<typeof setTimeout> | null = null;
@@ -328,6 +339,18 @@ export function createVisi<Name extends string = never>(options: VisiOptions<Nam
     explain: () => act("explaining"),
     encourage: () => act("encouraging"),
     celebrate: () => act("celebrating"),
+    hands(pose) {
+      if (!(POSE_NAMES as readonly unknown[]).includes(pose)) throw new Error(`visi: no hand pose named ${shown(pose)}. The poses are ${POSE_NAMES.join(", ")}`);
+      if (pose !== state.hands || state.pointAt !== null) change({ hands: pose, pointAt: null });
+    },
+    point(at) {
+      if (at === null) {
+        change({ hands: "away", pointAt: null });
+        return;
+      }
+      if (!at || !Number.isFinite(at.x) || !Number.isFinite(at.y)) throw new Error("visi: point() needs { x, y }, each from -1 to 1, or null");
+      change({ hands: "point", pointAt: { x: Math.max(-1, Math.min(1, at.x)), y: Math.max(-1, Math.min(1, at.y)) } });
+    },
     doing(activity) {
       if (!(ACTIVITY_NAMES as readonly unknown[]).includes(activity)) throw new Error(`visi: no activity named ${shown(activity)}. The activities are ${ACTIVITY_NAMES.join(", ")}`);
       act(activity);

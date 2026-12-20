@@ -9,6 +9,7 @@ import { SLICE } from "../parts/figure.ts";
 import { SAMPLES } from "../parts/heads.ts";
 import { BLOBS } from "../sprouts.ts";
 import { LOOK_HEAD, LOOK_SWITCH, LOOK_TOOLS } from "./looks/core-glsl.ts";
+import { HANDS_GLSL } from "./hands-glsl.ts";
 
 const f = (value: number) => value.toFixed(5);
 
@@ -75,6 +76,7 @@ uniform float uClock;    // seconds
 
 ${COLOUR}
 ${BALL_GLSL}
+${HANDS_GLSL}
 
 mat3 turnMatrix(vec3 turn) {
   float cy = cos(turn.x), sy = -sin(turn.x);
@@ -557,6 +559,32 @@ void main() {
     gHeadCover = cover;
   }
 
+  // The hands, over everything. They go while the figure gathers into the ball, and the portrait has none.
+  float handDist = 1.0;
+  vec3 handNormal = vec3(0.0, 0.0, 1.0);
+  float handCover = 0.0;
+  if (uFace < 0.5) {
+    float keep = 1.0 - smoothstep(0.0, 0.3, uBall);
+    float dR;
+    float dL;
+    vec3 nR;
+    vec3 nL;
+    vec4 right = handLayer(p, uHandR, uFingerR, uThumbR * vec4(1.0, 1.0, 1.0, keep), -1.0, px, dR, nR);
+    vec4 left = handLayer(p, uHandL, uFingerL, uThumbL * vec4(1.0, 1.0, 1.0, keep), 1.0, px, dL, nL);
+    for (int k = 0; k < 2; k++) {
+      vec4 h = k == 0 ? right : left;
+      if (h.a > 0.0) {
+        paint = h.rgb + paint * (1.0 - h.a);
+        alpha = h.a + alpha * (1.0 - h.a);
+        if (h.a > handCover) {
+          handCover = h.a;
+          handDist = k == 0 ? dR : dL;
+          handNormal = k == 0 ? nR : nL;
+        }
+      }
+    }
+  }
+
   if (uLook < 0.5) {
     gl_FragColor = vec4(paint, alpha);
     return;
@@ -581,6 +609,17 @@ void main() {
   L.bodyAt = gBodyAt;
   L.size = headR;
   L.time = uClock;
+  // A hand reads to the looks as a piece of body with an outline of its own.
+  if (handCover > 0.5) {
+    L.head = 0.0;
+    L.body = handCover;
+    L.bodyDist = handDist;
+    L.normal = handNormal;
+    L.facing = clamp(handNormal.z, 0.0, 1.0);
+    L.eye = 0.0;
+  } else if (handDist < 0.03) {
+    L.bodyDist = min(L.bodyDist, handDist);
+  }
   vec4 looked = lookPaint(L);
   gl_FragColor = vec4(looked.rgb * looked.a, looked.a);
 }
