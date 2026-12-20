@@ -66,6 +66,24 @@ for (const name of ROUTINE_NAMES) {
   check(`routine ${name} blends each dance into the next over a beat`, blends);
 }
 
+// Talking hands follow the feeling and the stress on a word.
+{
+  const { talkMood, talkingHands, TALK_MOODS } = await import(new URL("hands.ts", dir));
+  const { PAD_POINTS } = await import(new URL("pad.ts", dir));
+  check("an angry voice talks with cross hands", talkMood(PAD_POINTS.angry) === "cross");
+  check("a delighted voice talks with happy hands", talkMood(PAD_POINTS.delighted) === "happy");
+  check("a sad voice talks with low hands", talkMood(PAD_POINTS.sad) === "low");
+  check("a neutral voice talks with calm hands", talkMood(PAD_POINTS.neutral) === "calm");
+  check("every phrase of a cross voice takes a cross gesture", [0, 1, 2, 3, 4, 5].every((n) => TALK_MOODS.cross.includes(talkingHands(n, 0.5, 1, PAD_POINTS.angry).name)));
+  const raise = TALK_MOODS.cross.indexOf("raise-hand");
+  const calm = talkingHands(raise, 0.5, 1, PAD_POINTS.angry, 0).right.y;
+  const stressed = talkingHands(raise, 0.5, 1, PAD_POINTS.angry, 1).right.y;
+  check("a stressed word lifts a cross voice's raised hand", stressed > calm + 0.05, `${calm.toFixed(3)} -> ${stressed.toFixed(3)}`);
+  const quiet = talkingHands(0, 1, 1, PAD_POINTS.sleepy, 1);
+  const loud = talkingHands(0, 1, 1, PAD_POINTS.delighted, 1);
+  check("a stirred-up feeling moves the hands higher than a sleepy one", loud.right.y > quiet.right.y);
+}
+
 const visi = createVisi({ figure: "visitor" });
 visi.routine("party");
 check("routine() by name starts it and stops any dance", visi.state.routine === ROUTINES.party && visi.state.dance === null);

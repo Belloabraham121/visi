@@ -618,7 +618,7 @@ export type Accents = {
   /** Seconds after firing at which a blink follows the accent in flight. Null for none. */
   blink: number | null;
   /** The voice: how loud it is asked to be, or null for a voice with no words, how many times its full size it is shown at, and the springs that follow the loudness times that size. */
-  voice: { level: number | null; amount: number; clock: number; quiet: number; side: number; phrases: number; quick: Follower; head: Follower; phrase: Follower; tilt: Follower };
+  voice: { level: number | null; amount: number; clock: number; quiet: number; side: number; phrases: number; avg: number; emph: number; cool: number; quick: Follower; head: Follower; phrase: Follower; tilt: Follower };
 };
 type Follower = { value: number; speed: number };
 const follower = (): Follower => ({ value: 0, speed: 0 });
@@ -638,7 +638,7 @@ export function newAccents(): Accents {
     swell: { value: 0, speed: 0 },
     ripple: null,
     blink: null,
-    voice: { level: 0, amount: 0, clock: 0, quiet: VOICE.breath, side: -1, phrases: 0, quick: follower(), head: follower(), phrase: follower(), tilt: follower() },
+    voice: { level: 0, amount: 0, clock: 0, quiet: VOICE.breath, side: -1, phrases: 0, avg: 0, emph: 0, cool: 0, quick: follower(), head: follower(), phrase: follower(), tilt: follower() },
   };
 }
 
@@ -861,12 +861,13 @@ export function voicing(state: Accents, level: number | null, amount: number) {
 
 /**
  * The voice just now, for the hands: `beat` follows the loudness quickly and `phrase` is 1 inside a phrase and 0 in a
- * breath, both 0 to 1 whatever the voice's size; `phrases` counts the phrases begun so far.
+ * breath, both 0 to 1 whatever the voice's size; `phrases` counts the phrases begun so far; `emphasis` jumps to
+ * as much as 1 on a word much louder than the voice has been lately, and fades.
  */
 export function voiceNow(state: Accents) {
-  const { amount, quick, phrase, phrases } = state.voice;
+  const { amount, quick, phrase, phrases, emph } = state.voice;
   const per = amount > 1e-6 ? 1 / amount : 0;
-  return { beat: Math.min(1, Math.max(0, quick.value * per)), phrase: Math.min(1, Math.max(0, phrase.value * per)), phrases };
+  return { beat: Math.min(1, Math.max(0, quick.value * per)), phrase: Math.min(1, Math.max(0, phrase.value * per)), phrases, emphasis: amount > 1e-6 ? emph : 0 };
 }
 
 /** How loud a voice with no words is, `clock` seconds in: a bump for each syllable, in phrases with a breath between. */
@@ -961,6 +962,15 @@ export function accenting(state: Accents, dt: number) {
       voice.quiet = 0;
     } else voice.quiet += step;
     const talking = voice.quiet < VOICE.breath ? voice.amount : 0;
+    // Emphasis: a word much louder than the voice has been lately. It kicks to 1 and fades over a third of a second,
+    // at most once every 0.6 seconds, so a shouted or stressed word gets a bigger move than the rest.
+    voice.avg += (loud - voice.avg) * Math.min(1, step * 1.2);
+    voice.cool = Math.max(0, voice.cool - step);
+    voice.emph *= Math.exp(-step * 3);
+    if (voice.cool <= 0 && loud > 0.2 && loud > voice.avg * 1.45 + 0.08) {
+      voice.emph = Math.min(1, (loud - voice.avg) * 2.5);
+      voice.cool = 0.6;
+    }
     follow(voice.quick, loud * voice.amount, VOICE.hz, 1, step);
     follow(voice.head, loud * voice.amount, VOICE.headHz, VOICE.headDamping, step);
     follow(voice.phrase, talking, VOICE.phraseHz, 1, step);

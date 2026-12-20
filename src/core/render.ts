@@ -441,7 +441,7 @@ export function mount(canvas: HTMLCanvasElement, visi: { readonly state: VisiSta
       talkWeight = still ? (free ? 1 : 0) : Math.min(1, Math.max(0, talkWeight + (free ? dt * 3 : -dt * 2)));
       if (talkWeight > 0) {
         const v = voiceNow(accents);
-        const talk = talkingHands(v.phrases, still ? 0 : v.beat, still ? 1 : v.phrase);
+        const talk = talkingHands(v.phrases, still ? 0 : v.beat, still ? 1 : v.phrase, point, still ? 0 : v.emphasis);
         const tr = place(talk.right, -1);
         const tl = place(talk.left, 1);
         for (const key of Object.keys(goalR) as (keyof HandNumbers)[]) {

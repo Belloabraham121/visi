@@ -22,7 +22,11 @@ Keep replies short and friendly, a sentence or two, like a real conversation.
 You have a body the user can see. Use the express tool to show it: call it at the start of each reply with how you feel,
 and again whenever your feeling changes. Add a gesture when it fits the words. Use "hands" when a pose says it better than words
 (thumbs-up for a right answer, think while you work something out, palms-up for "it depends"), and send "away" after.
-If the user asks you to dance, or something calls for a celebration, send a dance or a routine, and "stop" when it is time to stop.`;
+If the user asks you to dance, or something calls for a celebration, send a dance or a routine, and "stop" when it is time to stop.
+Your body follows your voice by itself: your hands move as you talk, and a stressed word lifts them. Your feeling decides how:
+send your real feeling with express whenever your tone changes. Firm, annoyed or cross (low pleasure, high arousal) makes your
+hands sharp, a raised hand or a wagging finger; happy and excited makes them wide; quiet or sorry keeps them small and low.
+Let your voice and your feeling match: if you sound annoyed, say so with express too.`;
 
 // Gemini's function declarations take an OpenAPI-style schema, which has no additionalProperties.
 const forGemini = (schema) => {
@@ -125,14 +129,43 @@ export async function talkLive(visi, onEvent, settings = LIVE_DEFAULTS) {
   };
 
   // The voice's loudness, every frame, for the head and the talking hands.
+  // The tone: how loud and how lively the voice has been over the last couple of seconds. When the model has not sent a
+  // feeling for a while, the tone moves how stirred up the face is (arousal) and leaves the rest of its feeling alone.
+  let energy = 0;
+  let swing = 0;
+  let lastLevel = 0;
+  let lastFeltAt = 0;
+  let lastToneAt = 0;
   const measure = () => {
     raf = requestAnimationFrame(measure);
     if (!speaking) return;
     analyser.getFloatTimeDomainData(samples);
     let sum = 0;
     for (const s of samples) sum += s * s;
-    const rms = Math.sqrt(sum / samples.length);
-    visi.voice(Math.min(1, rms * 5));
+    const level = Math.min(1, Math.sqrt(sum / samples.length) * 5);
+    visi.voice(level);
+    energy += (level - energy) * 0.02;
+    swing += (Math.abs(level - lastLevel) - swing) * 0.02;
+    lastLevel = level;
+    const now = performance.now();
+    if (now - lastFeltAt > 3000 && now - lastToneAt > 1000) {
+      lastToneAt = now;
+      const feel = visi.state.feeling ?? visi.state.restingMood;
+      const arousal = Math.max(-0.4, Math.min(0.9, -0.4 + energy * 1.6 + swing * 6));
+      if (Math.abs(arousal - feel.arousal) > 0.15) visi.feel({ pleasure: feel.pleasure, arousal: feel.arousal + (arousal - feel.arousal) * 0.5, dominance: feel.dominance }, { over: 0.8 });
+    }
+  };
+  // Marks in the words: a question tips the head, an exclamation nods hard, and a sentence that starts with "No" shakes it.
+  let lastMarkAt = 0;
+  const marks = (text) => {
+    const now = performance.now();
+    if (!speaking || now - lastMarkAt < 1200) return;
+    const kind = /\?/.test(text) ? 'tilt' : /!/.test(text) ? 'hard-nod' : /(^|[.!?]\s+)no\b/i.test(text) ? 'shake' : null;
+    if (!kind) return;
+    lastMarkAt = now;
+    try {
+      visi.accent(kind);
+    } catch {}
   };
   raf = requestAnimationFrame(measure);
 
@@ -162,7 +195,10 @@ export async function talkLive(visi, onEvent, settings = LIVE_DEFAULTS) {
         if (part.inlineData?.data) play(fromBase64(part.inlineData.data));
       }
       if (content.inputTranscription?.text) say('user', content.inputTranscription.text);
-      if (content.outputTranscription?.text) say('model', content.outputTranscription.text);
+      if (content.outputTranscription?.text) {
+        say('model', content.outputTranscription.text);
+        marks(content.outputTranscription.text);
+      }
       if (content.turnComplete) {
         turnDone = true;
         if (playing.size === 0 && speaking) finishSpeaking();
@@ -170,6 +206,7 @@ export async function talkLive(visi, onEvent, settings = LIVE_DEFAULTS) {
     }
     if (msg.toolCall?.functionCalls) {
       const functionResponses = msg.toolCall.functionCalls.map((call) => {
+        if (call.name === tool.name) lastFeltAt = performance.now();
         const result = call.name === tool.name ? tool.run(call.args ?? {}) : `No tool named ${call.name}.`;
         say('tool', result);
         return { id: call.id, name: call.name, response: { result } };
