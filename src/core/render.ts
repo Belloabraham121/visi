@@ -11,6 +11,15 @@ import { createProgram } from "./gl.ts";
 import { melting, newMelt } from "./melt.ts";
 import { feelingAt, feelingsFor } from "./pad.ts";
 import { labStamp } from "./lab.ts";
+import { LOOKS, type LookName } from "./shader/looks/index.ts";
+
+/** A colour as three numbers 0 to 1, or null when it is not a six-digit hex colour. */
+function hexRgb(hex: string | undefined): [number, number, number] | null {
+  const m = hex ? /^#?([0-9a-f]{6})$/i.exec(hex.trim()) : null;
+  if (!m) return null;
+  const n = parseInt(m[1], 16);
+  return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
+}
 import { HEAD_LIFT, eyeRoom, figureFor, mixFigures, tableFor, type Figure } from "./parts/figure.ts";
 import { HEADS, SAMPLES } from "./parts/heads.ts";
 import { blinkNow, blinking, newBlinker, newMind, seenFrom, think, towards, unitPx } from "./attention.ts";
@@ -29,6 +38,15 @@ export type MountOptions = {
   still?: boolean;
   /** Settings of the look, over the defaults. */
   params?: Partial<Params>;
+  /** An art style to draw the figure in. Left out or "none" is Visi's own. */
+  look?: LookName;
+  /** How much of the art style shows, 0 to 1. Default 1. */
+  lookAmount?: number;
+  /** The art style's own size (pixels, dots, lines) times this. Default 1. */
+  lookSize?: number;
+  /** Colours for the art style's ink and paper, as hex strings. Left out, the style picks its own. */
+  lookInk?: string;
+  lookPaper?: string;
 };
 
 export type Mounted = {
@@ -396,6 +414,15 @@ export function mount(canvas: HTMLCanvasElement, visi: { readonly state: VisiSta
     program.set("uBallEye", ballEye, ballEyeY / ballEye);
     program.set("uWobble", melt.wobble);
     program.set("uClock", clock);
+    // The art style.
+    program.set("uLook", LOOKS[live.look ?? "none"] ?? 0);
+    program.set("uLookAmount", live.lookAmount ?? 1);
+    program.set("uLookSize", live.lookSize ?? 1);
+    const ink = hexRgb(live.lookInk) ?? [0, 0, 0];
+    const paper = hexRgb(live.lookPaper) ?? [1, 1, 1];
+    program.set("uLookInk", ink[0], ink[1], ink[2]);
+    program.set("uLookPaper", paper[0], paper[1], paper[2]);
+    program.set("uLookOwn", hexRgb(live.lookInk) ? 1 : 0, hexRgb(live.lookPaper) ? 1 : 0);
     // The spikes a wave has raised slide late with the head, as the colours do.
     program.set("uWaveA", wave.x, wave.y, wave.z, drawnFront(wave, layers));
     program.set("uWaveB", leaving.x, leaving.y, leaving.z, drawnFront(leaving, layers));

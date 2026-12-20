@@ -8,6 +8,7 @@ import { BALL_GLSL } from "./ball-glsl.ts";
 import { SLICE } from "../parts/figure.ts";
 import { SAMPLES } from "../parts/heads.ts";
 import { BLOBS } from "../sprouts.ts";
+import { LOOK_HEAD, LOOK_SWITCH, LOOK_TOOLS } from "./looks/core-glsl.ts";
 
 const f = (value: number) => value.toFixed(5);
 
@@ -17,7 +18,11 @@ void main() { gl_Position = vec4(aPos, 0.0, 1.0); }
 `;
 
 export const FRAGMENT = /* glsl */ `
+#ifdef GL_OES_standard_derivatives
+#extension GL_OES_standard_derivatives : enable
+#endif
 precision highp float;
+${LOOK_HEAD}
 const int BLOBS = ${BLOBS};
 
 uniform vec2 uRes;
@@ -56,6 +61,15 @@ uniform vec2 uReach;     // how far the head pushes out towards what it looks at
 
 // Set once a pixel in main(): how full the jaw is. It is uChin at rest and fullest as the head becomes the ball.
 float gChin;
+// What the looks read about a pixel, set as the figure is drawn.
+float gBodyDist;
+vec2 gBodyAt;
+float gHeadDist;
+vec3 gNormal;
+float gFacing;
+float gHeadCover;
+float gEyeCore;
+vec3 gHeadShare;
 
 uniform float uClock;    // seconds
 
@@ -335,11 +349,25 @@ vec4 bodyLayer(vec2 p, vec3 headAt, vec3 pivot, float soft, float needles, float
       bodyColor = mix(bodyColor, vec3(1.0), 0.6 * uShow.x * (fur / max(uFur, 1e-4)) * lift * max(1.0 - off, 0.0) * smoothstep(0.0, -2.0 * pitch, bd));
     }
   }
+  gBodyDist = bd;
+  gBodyAt = cp;
   return vec4(bodyColor * bodyAlpha, bodyAlpha);
 }
 
+${LOOK_TOOLS}
+${LOOK_SWITCH}
+
 void main() {
-  vec2 p = (gl_FragCoord.xy - 0.5 * uRes) / uUnit - vec2(0.0, uLift);
+  gBodyDist = 1.0;
+  gBodyAt = vec2(0.0);
+  gHeadDist = 1.0;
+  gNormal = vec3(0.0, 0.0, 1.0);
+  gFacing = 1.0;
+  gHeadCover = 0.0;
+  gEyeCore = 0.0;
+  gHeadShare = vec3(0.0);
+  vec2 frag = lookCoord(gl_FragCoord.xy);
+  vec2 p = (frag - 0.5 * uRes) / uUnit - vec2(0.0, uLift);
   // A close portrait leans in about its centre. The bust leans in about the neck.
   vec2 root = uFace > 0.5 ? vec2(0.0) : vec2(0.0, uBody.x - 0.13);
   float zoom = uFace > 0.5 ? mix(1.0, uZoom, 0.25) : uZoom;
@@ -419,6 +447,7 @@ void main() {
     vec3 found = ballWalk(gSpin * (turn * ro), gSpin * (turn * vec3(0.0, 0.0, -1.0)), max(EDGE, 1.2 * px), foot);
     headAlpha = found.x;
     hit = found.x >= 1.0;
+    gHeadDist = hit ? 0.0 : (1.0 - found.x) * 0.01;
     // A risen spike glows along its whole length, most at its point.
     lifted = uShow.y * (0.3 * found.z + 0.7 * found.y);
     // Its colour is that of the ball under it, so a spike is made of the same stuff.
@@ -442,6 +471,7 @@ void main() {
     // A ray that misses takes its colour from where it passed closest to the head.
     if (!hit) local = closest;
     headAlpha = hit ? 1.0 : 1.0 - smoothstep(0.0, EDGE, nearest);
+    gHeadDist = hit ? 0.0 : max(nearest - EDGE, 0.0);
     // The fine spikes on the head. Seen end on they are pale dots. Past the
     // outline they stand out from the point the ray passed closest to.
     float fur = uFur * (1.0 - smoothstep(0.0, 0.25, uBall));
@@ -494,6 +524,9 @@ void main() {
     vec3 normal = normalize(mix(headNormal(local), normalize(local + 1e-5), gShape));
     float facing = clamp((normal * turn).z, 0.0, 1.0);
     float rim = hit ? 1.0 - facing : 1.0;
+    gNormal = normal * turn;
+    gFacing = hit ? facing : 0.0;
+    gHeadShare = share;
     // The head hides the body behind it completely, even where its own edge pales.
     float cover = headAlpha;
 
@@ -517,11 +550,38 @@ void main() {
       headColor = mix(headColor, vec3(1.0), clamp(glow * 0.75, 0.0, 1.0));
       headColor = mix(headColor, vec3(1.0), core);
       headAlpha = max(headAlpha, core);
+      gEyeCore = core;
     }
     paint = headColor * headAlpha + paint * (1.0 - cover);
     alpha = headAlpha + alpha * (1.0 - cover);
+    gHeadCover = cover;
   }
 
-  gl_FragColor = vec4(paint, alpha);
+  if (uLook < 0.5) {
+    gl_FragColor = vec4(paint, alpha);
+    return;
+  }
+  Look L;
+  L.paint = paint;
+  L.alpha = alpha;
+  L.colour = alpha > 1e-4 ? paint / alpha : vec3(0.0);
+  L.frag = gl_FragCoord.xy;
+  L.res = uRes;
+  L.px = px;
+  L.p = p;
+  // The body is flat. For light it is bent round like part of a ball, as the waves are.
+  L.normal = gHeadCover > 0.5 ? gNormal : waveAt(p);
+  L.facing = gHeadCover > 0.5 ? gFacing : clamp(L.normal.z, 0.0, 1.0);
+  L.head = gHeadCover;
+  L.body = bodyAlpha * (1.0 - gHeadCover);
+  L.headDist = gHeadDist;
+  L.bodyDist = gBodyDist;
+  L.eye = gEyeCore;
+  L.share = gHeadShare;
+  L.bodyAt = gBodyAt;
+  L.size = headR;
+  L.time = uClock;
+  vec4 looked = lookPaint(L);
+  gl_FragColor = vec4(looked.rgb * looked.a, looked.a);
 }
 `;
