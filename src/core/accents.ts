@@ -649,7 +649,7 @@ export function newAccents(): Accents {
  * one of them must be free.
  */
 export function pickAccent(state: Accents, random = Math.random, among: readonly AccentName[] = ACCENT_NAMES): AccentName {
-  const free = among.filter((name) => state.waits[name] === 0);
+  const free = among.filter((name) => (state.waits[name] ?? 0) === 0);
   let roll = random() * free.reduce((sum, name) => sum + ACCENTS[name].weight, 0);
   for (const name of free) {
     roll -= ACCENTS[name].weight;
@@ -800,7 +800,7 @@ export function fireAccent(state: Accents, name: AccentName, feel: AccentFeeling
       damping: moment.damping ?? 1,
     }));
   }
-  for (const other of ACCENT_NAMES) state.waits[other] = Math.max(0, state.waits[other] - 1);
+  for (const other of ACCENT_NAMES) state.waits[other] = Math.max(0, (state.waits[other] ?? 0) - 1);
   state.waits[name] = accent.rest;
   return true;
 }

@@ -4,12 +4,13 @@
 import { accentBlink, accentFeel, accentLayers, accentPause, accentSway, accentTurn, accented, accenting, askAccent, calmAccents, dueAccents, newAccents, newLayers, pickAccent, restAccents, voicing, type AccentAsk, type Waiting } from "./accents.ts";
 import { ACTIVITY_VALUES, isTalking, layered } from "./activities.ts";
 import { BALL, BODY_PATCHES, BODY_SWAY, CHIN_DRAWN, DEFAULTS, DRIFT, FUR_HEIGHT, GAZE_REACH, HEAD_REACH, LEAN_ZOOM, MORPH_TIME, PACE, PALING_FULL, PATCH_BODY, POP, POP_FULL, POP_REACH, SPROUTS_FULL, type Params } from "./data.ts";
-import { EASED, FEELINGS, copyFeeling, drifting, easeNumbers, feelEased, settleFeeling, settleNumbers, type Feeling } from "./feelings.ts";
+import { EASED, FEELINGS, FEELING_NAMES, copyFeeling, drifting, easeNumbers, feelEased, settleFeeling, settleNumbers, type Feeling } from "./feelings.ts";
 import { drawnFlow, drawnFront, flowing, rippleOn, waveShape, type Flowed } from "./follow-through.ts";
 import { faceFrame } from "./framing.ts";
 import { createProgram } from "./gl.ts";
 import { melting, newMelt } from "./melt.ts";
 import { feelingAt, feelingsFor } from "./pad.ts";
+import { labStamp } from "./lab.ts";
 import { HEAD_LIFT, eyeRoom, figureFor, mixFigures, tableFor, type Figure } from "./parts/figure.ts";
 import { HEADS, SAMPLES } from "./parts/heads.ts";
 import { blinkNow, blinking, newBlinker, newMind, seenFrom, think, towards, unitPx } from "./attention.ts";
@@ -123,6 +124,7 @@ export function mount(canvas: HTMLCanvasElement, visi: { readonly state: VisiSta
   let from = figure;
   let to = figure;
   let morph = 1;
+  let seenLab = labStamp();
   const bytes = new Uint8Array(SAMPLES * 3 * 4);
   let ranges = tableFor(figure, bytes);
   program.table("uOutline", 0, ranges.width, ranges.height, ranges.bytes);
@@ -205,6 +207,17 @@ export function mount(canvas: HTMLCanvasElement, visi: { readonly state: VisiSta
       gl.viewport(0, 0, width, height);
     }
 
+    // Something made in the lab changed: its head is redrawn and its feelings are read again.
+    if (labStamp() !== seenLab) {
+      seenLab = labStamp();
+      const own = shown as Record<string, Feeling>;
+      for (const name of FEELING_NAMES) if (!own[name]) own[name] = FEELINGS[name];
+      from = figure;
+      to = figureFor(pair);
+      morph = 0;
+      feelings = feelingsFor(shown, HEADS[pair.head].feelings);
+      feelingAt(point, wanted, feelings);
+    }
     // The head and body. A new pair starts from whatever is drawn at this moment.
     if (state.head !== pair.head || state.body !== pair.body) {
       pair = { head: state.head, body: state.body };

@@ -10,3 +10,4 @@ export { HEAD_NAMES, type HeadName } from "../core/parts/heads.ts";
 export { BODY_NAMES, type BodyName } from "../core/parts/bodies.ts";
 export type { Colours } from "../core/colours.ts";
 export type { Pad, Vec } from "../core/types.ts";
+export { defineHead, defineFeeling, defineGesture, type HeadShape, type FeelingTune, type GestureTune } from "../core/lab.ts";
