@@ -4,6 +4,7 @@ import { Visi, createVisi, useVisi, FEELING_NAMES, ACCENT_NAMES, ACTIVITY_NAMES,
 import { isTalking } from 'visi-core/activities.ts';
 import { FIGURES, allowed } from 'visi-core/parts/figure.ts';
 import { Studio, loadLab } from './studio.jsx';
+import { talkLive } from './gemini.js';
 import './style.css';
 
 // saved heads, feelings and gestures go back into Visi before any face is made
@@ -165,6 +166,43 @@ function App() {
   const [lookSize, setLookSize] = useState(1);
   const [lookInk, setLookInk] = useState({ on: false, ink: '#141826', paper: '#fffaf0' });
   const tourId = useRef(0);
+  // Talk live with Gemini: the call, and the last lines said.
+  const live = useRef(null);
+  const [liveOn, setLiveOn] = useState(false);
+  const [liveLog, setLiveLog] = useState([]);
+  const hear = ({ kind, text }) =>
+    setLiveLog((log) => {
+      const last = log[log.length - 1];
+      // Words of one speaker arrive in pieces: keep adding to the same line.
+      if (last && last.kind === kind && (kind === 'user' || kind === 'model')) return [...log.slice(0, -1), { kind, text: last.text + text }];
+      return [...log, { kind, text }].slice(-8);
+    });
+  const toggleLive = async () => {
+    if (live.current) {
+      live.current.stop();
+      live.current = null;
+      setLiveOn(false);
+      return;
+    }
+    setLiveLog([]);
+    setLiveOn(true);
+    let ended = false;
+    const call = await talkLive(visi, (event) => {
+      hear(event);
+      if (event.kind === 'error' || event.text === 'Hung up.') {
+        ended = true;
+        live.current = null;
+        setLiveOn(false);
+      }
+    });
+    live.current = ended ? null : call;
+  };
+  // A new store (another character) ends the call.
+  useEffect(() => () => {
+    live.current?.stop();
+    live.current = null;
+    setLiveOn(false);
+  }, [visi]);
 
   // keep the live store in step with the tune
   useEffect(() => {
@@ -258,6 +296,7 @@ function App() {
       <header className="nav">
         <div className="brand"><span className="dot" />visi <span className="tag">Incantly lab</span></div>
         <div className="nav-actions">
+          <button className={liveOn ? 'primary' : 'ghost'} onClick={toggleLive}>{liveOn ? 'Hang up' : 'Talk live (Gemini)'}</button>
           <button className="primary" onClick={touring ? reset : tour}>{touring ? 'Stop tour' : 'Play the tour'}</button>
           <button className="ghost" onClick={reset}>Reset</button>
         </div>
@@ -359,6 +398,15 @@ function App() {
             <strong>{caption.title}</strong>
             <span>{caption.text}</span>
           </div>
+          {liveLog.length > 0 && (
+            <div className="live-log" aria-live="polite">
+              {liveLog.map((line, i) => (
+                <div key={i} className={`live-${line.kind}`}>
+                  <b>{{ user: 'You', model: 'Visi', tool: 'Body', status: 'Live', error: 'Problem' }[line.kind]}</b> {line.text}
+                </div>
+              ))}
+            </div>
+          )}
         </section>
 
         {/* right: what it does */}

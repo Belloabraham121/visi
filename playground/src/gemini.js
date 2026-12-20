@@ -1,0 +1,241 @@
+// Talk live with Gemini Live 1 over its WebSocket (BidiGenerateContent), with Visi as the face.
+// The microphone goes up as 16 kHz PCM; Gemini's voice comes back as 24 kHz PCM and is played here. While it plays,
+// its loudness drives visi.voice(), so the head and the talking hands move with each word. Gemini calls the express
+// tool for its feelings, gestures, hand poses and dances.
+import { expressTool } from 'visi-react';
+
+const MODEL = 'gemini-live-1';
+const URL_BASE = 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained';
+
+const PROMPT = `You are Visi, a small glowing character on the user's screen. You talk with the user by voice.
+Keep replies short and friendly, a sentence or two, like a real conversation.
+You have a body the user can see. Use the express tool to show it: call it at the start of each reply with how you feel,
+and again whenever your feeling changes. Add a gesture when it fits the words. Use "hands" when a pose says it better than words
+(thumbs-up for a right answer, think while you work something out, palms-up for "it depends"), and send "away" after.
+If the user asks you to dance, or something calls for a celebration, send a dance or a routine, and "stop" when it is time to stop.`;
+
+// Gemini's function declarations take an OpenAPI-style schema, which has no additionalProperties.
+const forGemini = (schema) => {
+  const { additionalProperties, ...rest } = schema;
+  return rest;
+};
+
+// The microphone's frames, turned into 16-bit numbers in the audio thread.
+const WORKLET = `
+class Mic extends AudioWorkletProcessor {
+  process(inputs) {
+    const ch = inputs[0] && inputs[0][0];
+    if (ch) {
+      const out = new Int16Array(ch.length);
+      for (let i = 0; i < ch.length; i++) out[i] = Math.max(-1, Math.min(1, ch[i])) * 0x7fff;
+      this.port.postMessage(out.buffer, [out.buffer]);
+    }
+    return true;
+  }
+}
+registerProcessor('mic', Mic);`;
+
+const toBase64 = (buffer) => {
+  const bytes = new Uint8Array(buffer);
+  let text = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) text += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(text);
+};
+const fromBase64 = (data) => {
+  const text = atob(data);
+  const bytes = new Uint8Array(text.length);
+  for (let i = 0; i < text.length; i++) bytes[i] = text.charCodeAt(i);
+  return bytes.buffer;
+};
+
+/**
+ * Starts a live talk. `onEvent` hears { kind: 'status' | 'user' | 'model' | 'tool' | 'error', text }.
+ * Returns { stop } to hang up.
+ */
+export async function talkLive(visi, onEvent) {
+  const say = (kind, text) => onEvent?.({ kind, text });
+  const tool = expressTool(visi);
+  let socket = null;
+  let stopped = false;
+  let mic = null;
+  let micContext = null;
+  let raf = 0;
+
+  // Playback: chunks are queued back to back. An analyser on the way out measures how loud it is just now.
+  const speaker = new AudioContext({ sampleRate: 24000 });
+  const analyser = speaker.createAnalyser();
+  analyser.fftSize = 512;
+  analyser.connect(speaker.destination);
+  const samples = new Float32Array(analyser.fftSize);
+  let playAt = 0;
+  const playing = new Set();
+  let speaking = false;
+  let turnDone = false;
+
+  const play = (pcm) => {
+    const ints = new Int16Array(pcm);
+    const buffer = speaker.createBuffer(1, ints.length, 24000);
+    const ch = buffer.getChannelData(0);
+    for (let i = 0; i < ints.length; i++) ch[i] = ints[i] / 0x8000;
+    const source = speaker.createBufferSource();
+    source.buffer = buffer;
+    source.connect(analyser);
+    playAt = Math.max(playAt, speaker.currentTime + 0.03);
+    source.start(playAt);
+    playAt += buffer.duration;
+    playing.add(source);
+    source.onended = () => {
+      playing.delete(source);
+      if (playing.size === 0 && turnDone) finishSpeaking();
+    };
+    if (!speaking) {
+      speaking = true;
+      visi.speak();
+    }
+  };
+  const silence = () => {
+    for (const source of playing) {
+      source.onended = null;
+      try {
+        source.stop();
+      } catch {}
+    }
+    playing.clear();
+    playAt = 0;
+  };
+  const finishSpeaking = () => {
+    speaking = false;
+    turnDone = false;
+    visi.voice(null);
+    if (!stopped) visi.listen();
+  };
+
+  // The voice's loudness, every frame, for the head and the talking hands.
+  const measure = () => {
+    raf = requestAnimationFrame(measure);
+    if (!speaking) return;
+    analyser.getFloatTimeDomainData(samples);
+    let sum = 0;
+    for (const s of samples) sum += s * s;
+    const rms = Math.sqrt(sum / samples.length);
+    visi.voice(Math.min(1, rms * 5));
+  };
+  raf = requestAnimationFrame(measure);
+
+  const handle = async (event) => {
+    const raw = typeof event.data === 'string' ? event.data : await event.data.text();
+    const msg = JSON.parse(raw);
+    if (msg.setupComplete) {
+      say('status', 'Connected. Visi says hello first, then it is your turn.');
+      visi.listen();
+      // Something to say at once, so the session is not idle and the user hears it work.
+      socket.send(JSON.stringify({ realtimeInput: { text: 'The user just opened the call. Greet them in one short sentence and wave.' } }));
+      await startMic();
+      return;
+    }
+    if (msg.goAway) say('status', 'Gemini will close the session soon.');
+    const content = msg.serverContent;
+    if (content) {
+      if (content.interrupted) {
+        // The user spoke over it: stop at once and listen.
+        silence();
+        speaking = false;
+        turnDone = false;
+        visi.voice(null);
+        visi.listen();
+      }
+      for (const part of content.modelTurn?.parts ?? []) {
+        if (part.inlineData?.data) play(fromBase64(part.inlineData.data));
+      }
+      if (content.inputTranscription?.text) say('user', content.inputTranscription.text);
+      if (content.outputTranscription?.text) say('model', content.outputTranscription.text);
+      if (content.turnComplete) {
+        turnDone = true;
+        if (playing.size === 0 && speaking) finishSpeaking();
+      }
+    }
+    if (msg.toolCall?.functionCalls) {
+      const functionResponses = msg.toolCall.functionCalls.map((call) => {
+        const result = call.name === tool.name ? tool.run(call.args ?? {}) : `No tool named ${call.name}.`;
+        say('tool', result);
+        return { id: call.id, name: call.name, response: { result } };
+      });
+      socket?.send(JSON.stringify({ toolResponse: { functionResponses } }));
+    }
+  };
+
+  const startMic = async () => {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, channelCount: 1 } });
+    micContext = new AudioContext({ sampleRate: 16000 });
+    const url = URL.createObjectURL(new Blob([WORKLET], { type: 'text/javascript' }));
+    await micContext.audioWorklet.addModule(url);
+    URL.revokeObjectURL(url);
+    const node = new AudioWorkletNode(micContext, 'mic');
+    // Send about every 100 ms rather than every 8 ms frame.
+    let held = [];
+    let size = 0;
+    node.port.onmessage = ({ data }) => {
+      held.push(new Int16Array(data));
+      size += data.byteLength / 2;
+      if (size < 1600 || socket?.readyState !== WebSocket.OPEN) return;
+      const joined = new Int16Array(size);
+      let at = 0;
+      for (const chunk of held) {
+        joined.set(chunk, at);
+        at += chunk.length;
+      }
+      held = [];
+      size = 0;
+      socket.send(JSON.stringify({ realtimeInput: { audio: { data: toBase64(joined.buffer), mimeType: 'audio/pcm;rate=16000' } } }));
+    };
+    micContext.createMediaStreamSource(stream).connect(node);
+    mic = stream;
+  };
+
+  const stop = () => {
+    if (stopped) return;
+    stopped = true;
+    cancelAnimationFrame(raf);
+    silence();
+    mic?.getTracks().forEach((t) => t.stop());
+    micContext?.close();
+    speaker.close();
+    if (socket && socket.readyState <= WebSocket.OPEN) socket.close(1000, 'Done');
+    visi.voice(null);
+    visi.idle();
+    say('status', 'Hung up.');
+  };
+
+  try {
+    say('status', 'Getting a token…');
+    const res = await fetch('/api/gemini-token', { method: 'POST' });
+    const body = await res.json();
+    if (!res.ok) throw new Error(body.error ?? `token request failed (${res.status})`);
+    say('status', 'Connecting to Gemini Live 1…');
+    socket = new WebSocket(`${URL_BASE}?access_token=${encodeURIComponent(body.token)}`);
+    socket.onopen = () => {
+      socket.send(JSON.stringify({
+        setup: {
+          model: `models/${MODEL}`,
+          generationConfig: { responseModalities: ['AUDIO'] },
+          systemInstruction: { parts: [{ text: PROMPT }] },
+          tools: [{ functionDeclarations: [{ name: tool.name, description: tool.description, parameters: forGemini(tool.schema) }] }],
+          inputAudioTranscription: {},
+          outputAudioTranscription: {},
+        },
+      }));
+    };
+    socket.onmessage = (event) => handle(event).catch((error) => say('error', error.message));
+    socket.onerror = () => say('error', 'The connection to Gemini failed.');
+    socket.onclose = (event) => {
+      if (!stopped) {
+        say(event.code === 1000 ? 'status' : 'error', `Gemini closed the connection (${event.code}${event.reason ? `: ${event.reason}` : ''}).`);
+        stop();
+      }
+    };
+  } catch (error) {
+    say('error', error.message);
+    stop();
+  }
+  return { stop };
+}
