@@ -11,6 +11,7 @@ import { createProgram } from "./gl.ts";
 import { melting, newMelt } from "./melt.ts";
 import { feelingAt, feelingsFor } from "./pad.ts";
 import { labStamp } from "./lab.ts";
+import { BALL_BOUNDS, BALL_DEFAULT, BALL_MOTIONS, BALL_SHAPES, BALL_SURFACES, CHARGE_TIME } from "./balls.ts";
 import { HAND_SHAPES, POSES, easeHand, moving as handMoving, numbersOf, type HandMotion, type HandNumbers, type HandPose, type Pose } from "./hands.ts";
 import { LOOKS, type LookName } from "./shader/looks/index.ts";
 
@@ -144,6 +145,9 @@ export function mount(canvas: HTMLCanvasElement, visi: { readonly state: VisiSta
   let to = figure;
   let morph = 1;
   let seenLab = labStamp();
+  // Seconds the ball has been out, for its motion, and how far a charge has filled.
+  let ballTime = 0;
+  let ballCharge = 0;
   // The hands as drawn: where each is on the screen in units, its turn in radians and size, and its fingers. They ease to each pose.
   const handsNow = { right: numbersOf(POSES.away.right), left: numbersOf(POSES.away.left), started: false };
   const bytes = new Uint8Array(SAMPLES * 3 * 4);
@@ -497,12 +501,27 @@ export function mount(canvas: HTMLCanvasElement, visi: { readonly state: VisiSta
     // Strokes that are running go soft and run together.
     program.set("uBlobs", running < 0 ? 0 : 1, 0.003 + 0.02 * Math.max(running, 0));
     program.set("uSpin", melt.turned * p.spins * 2 * Math.PI);
-    program.set("uBallR", radius);
+    // The ball's look: its shape, surface and motion. A charge fills while the ball is out, and empties when it goes.
+    const ballLook = state.ball ?? BALL_DEFAULT;
+    const motion = BALL_MOTIONS[ballLook.motion] ?? 0;
+    const formed = melt.amount > 0.9;
+    ballTime += formed ? dt : 0;
+    ballCharge = formed ? Math.min(1, ballCharge + dt / CHARGE_TIME) : Math.max(0, ballCharge - dt * 2);
+    const pulse = motion === 1 && !still ? 1 + 0.07 * Math.sin(ballTime * 5.5) : 1;
+    program.set("uBallR", radius * pulse);
+    program.set("uBallShape", BALL_SHAPES[ballLook.shape] ?? 0);
+    const bound = BALL_BOUNDS[ballLook.shape] ?? BALL_BOUNDS.orb;
+    program.set("uBallBound", bound[0], bound[1]);
+    program.set("uBallSurface", BALL_SURFACES[ballLook.surface] ?? 0);
+    program.set("uBallMove", motion, still ? 0 : ballTime, ballCharge);
     // The eyes shrink to fit the ball's face, and low or high eyes move in towards its middle.
     const ballEye = Math.min(1, (BALL.eyeReach * radius) / (eyes.x + eyes.halfWide), (BALL.eyeReach * radius) / (BALL.eyeRise * radius + eyes.halfTall));
     const ballEyeY = Math.min(BALL.eyeRise * radius, Math.max(-BALL.eyeRise * radius, eyes.y * ballEye));
     program.set("uBallEye", ballEye, ballEyeY / ballEye);
-    program.set("uWobble", melt.wobble);
+    // Jelly keeps the ball wobbling; a bounce squashes it as it lands.
+    const jelly = motion === 3 && !still ? 0.55 * Math.sin(ballTime * 7) * Math.min(1, melt.amount) : 0;
+    const landing = motion === 2 && !still ? -0.7 * Math.pow(1 - Math.abs(Math.sin(ballTime * 3.4)), 6) : 0;
+    program.set("uWobble", melt.wobble + jelly + landing);
     program.set("uClock", clock);
     // The art style.
     program.set("uLook", LOOKS[live.look ?? "none"] ?? 0);
@@ -516,7 +535,9 @@ export function mount(canvas: HTMLCanvasElement, visi: { readonly state: VisiSta
     // The spikes a wave has raised slide late with the head, as the colours do.
     program.set("uWaveA", wave.x, wave.y, wave.z, drawnFront(wave, layers));
     program.set("uWaveB", leaving.x, leaving.y, leaving.z, drawnFront(leaving, layers));
-    program.set("uSpike", BALL.spikeGap * p.spikeSize * feel.furFine, radius * BALL.spikeHeight * spikiness * (0.8 + 0.2 * mind.interest) * (0.6 + 0.4 * Math.min(feel.fur, 1.5)), waveLength);
+    // Only the spiky surface raises spikes on the ball.
+    const ballSpikes = (state.ball?.surface ?? "spikes") === "spikes" ? 1 : 0;
+    program.set("uSpike", BALL.spikeGap * p.spikeSize * feel.furFine, ballSpikes * radius * BALL.spikeHeight * spikiness * (0.8 + 0.2 * mind.interest) * (0.6 + 0.4 * Math.min(feel.fur, 1.5)), waveLength);
 
     gl.clear(gl.COLOR_BUFFER_BIT);
     gl.drawArrays(gl.TRIANGLES, 0, 3);

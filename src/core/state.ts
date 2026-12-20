@@ -14,6 +14,7 @@ import { FIGURES, allowed, type Character, type FigureName, type Pair } from "./
 import { HEADS, type HeadName } from "./parts/heads.ts";
 import type { Pad, Vec } from "./types.ts";
 import { HAND_SHAPE_NAMES, POSE_NAMES, type HandShapeName, type PoseName } from "./hands.ts";
+import { BALL_DEFAULT, BALL_MOTION_NAMES, BALL_SHAPE_NAMES, BALL_SURFACE_NAMES, type BallLook } from "./balls.ts";
 
 export type Form = "figure" | "ball";
 
@@ -35,6 +36,8 @@ export type VisiState = {
   pointAt: Vec | null;
   /** The hands' shape: classic, cartoon, mitten, paw, orb, slender, chunky or star. */
   handShape: HandShapeName;
+  /** The ball it folds into while working: its shape, surface and motion. */
+  ball: BallLook;
 };
 
 /** A set of changes made as one. A part left out stays as it is. */
@@ -110,6 +113,8 @@ export type VisiStore<Name extends string = never> = {
   point: (at: Vec | null) => void;
   /** Changes the hands' shape. */
   handShape: (shape: HandShapeName) => void;
+  /** Changes the ball's look. Parts left out stay. */
+  setBall: (look: Partial<BallLook>) => void;
   /**
    * While speaking, ask for any accent or leave out the kind to let Visi pick.
    * While listening, ask for `soft-nod`, `tilt`, `shake` or `glance` by name.
@@ -257,6 +262,7 @@ export function createVisi<Name extends string = never>(options: VisiOptions<Nam
     hands: "away",
     pointAt: null,
     handShape: "classic",
+    ball: { ...BALL_DEFAULT },
   };
   const listeners = new Set<() => void>();
   let returning: ReturnType<typeof setTimeout> | null = null;
@@ -347,6 +353,13 @@ export function createVisi<Name extends string = never>(options: VisiOptions<Nam
     hands(pose) {
       if (!(POSE_NAMES as readonly unknown[]).includes(pose)) throw new Error(`visi: no hand pose named ${shown(pose)}. The poses are ${POSE_NAMES.join(", ")}`);
       if (pose !== state.hands || state.pointAt !== null) change({ hands: pose, pointAt: null });
+    },
+    setBall(look) {
+      const next = { ...state.ball, ...look };
+      if (!(BALL_SHAPE_NAMES as readonly unknown[]).includes(next.shape)) throw new Error(`visi: no ball shape named ${shown(next.shape)}. The shapes are ${BALL_SHAPE_NAMES.join(", ")}`);
+      if (!(BALL_SURFACE_NAMES as readonly unknown[]).includes(next.surface)) throw new Error(`visi: no ball surface named ${shown(next.surface)}. The surfaces are ${BALL_SURFACE_NAMES.join(", ")}`);
+      if (!(BALL_MOTION_NAMES as readonly unknown[]).includes(next.motion)) throw new Error(`visi: no ball motion named ${shown(next.motion)}. The motions are ${BALL_MOTION_NAMES.join(", ")}`);
+      change({ ball: next });
     },
     handShape(shape) {
       if (!(HAND_SHAPE_NAMES as readonly unknown[]).includes(shape)) throw new Error(`visi: no hand shape named ${shown(shape)}. The shapes are ${HAND_SHAPE_NAMES.join(", ")}`);

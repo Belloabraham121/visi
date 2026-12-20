@@ -405,6 +405,8 @@ void main() {
   vec3 headAt = mix(vec3(uSway + uReach.x, uReach.y, 0.0), vec3(BALL_AT, 0.0), smoothstep(0.0, 0.9, uBall));
   // The ball bobs with its jiggle.
   headAt.y += 0.022 * uWobble * gShape;
+  // A bouncing ball hops, and lands with a squash (the squash is the jiggle set from the render).
+  if (uBallMove.x > 1.5 && uBallMove.x < 2.5) headAt.y += gShape * uBallR * 0.55 * abs(sin(uBallMove.y * 3.4));
   // The head turns about a point low in the skull. The ball turns about its own middle.
   vec3 pivot = vec3(0.0, uHead.z, 0.0) * (1.0 - gShape);
 
@@ -523,7 +525,9 @@ void main() {
     vec3 spun = gSpin * local;
     vec3 share = mix(unstretch(local), spun, gShape) / headHalf;
     // The smooth facing sets the rim and the colour. The bumps are lit separately.
-    vec3 normal = normalize(mix(headNormal(local), normalize(local + 1e-5), gShape));
+    // The ball's facing comes from its own shape, so a gem's faces and a cube's sides catch the light.
+    vec3 ballN = gShape > 0.01 ? ballNormalAt(spun) * gSpin : normalize(local + 1e-5);
+    vec3 normal = normalize(mix(headNormal(local), ballN, gShape));
     float facing = clamp((normal * turn).z, 0.0, 1.0);
     float rim = hit ? 1.0 - facing : 1.0;
     gNormal = normal * turn;
@@ -543,6 +547,76 @@ void main() {
 
     // No lamp falls on the ball. A spike gives off more of its own light the higher it stands.
     headColor = mix(headColor, vec3(1.0), 0.6 * lifted);
+    // The ball's own look, once the head has become it: its shape's faces, its surface, and a charge that builds.
+    if (gShape > 0.01) {
+      vec3 vn = normal * turn;
+      vec3 sun = normalize(vec3(-0.45, 0.65, 0.62));
+      float lit = clamp(dot(vn, sun), 0.0, 1.0);
+      vec3 ball = headColor;
+      // Any shape but the round one is lit a little, so its faces and edges read.
+      if (uBallShape > 0.5) ball *= 0.78 + 0.34 * lit;
+      // A gem's faces are flat, so each face takes one clear tone of light.
+      if (uBallShape > 1.5 && uBallShape < 2.5) ball *= 0.62 + 0.55 * floor(lit * 5.0) / 4.0;
+      vec3 b = spun / max(uBallR, 1e-4);
+      float t = uBallMove.y;
+      if (uBallSurface > 0.5 && uBallSurface < 1.5) {
+        // Glass: the colour seen through it, a bright rim and a sharp highlight.
+        float fres = pow(1.0 - clamp(vn.z, 0.0, 1.0), 3.0);
+        float spec = pow(max(dot(reflect(-sun, vn), vec3(0.0, 0.0, 1.0)), 0.0), 60.0);
+        float band = smoothstep(0.08, 0.0, abs(b.y + 0.35 + 0.08 * sin(3.0 * b.x + t)));
+        ball = ball * 0.62 + 0.12 + vec3(0.65) * fres + vec3(1.0) * spec + 0.18 * band;
+      } else if (uBallSurface > 1.5 && uBallSurface < 2.5) {
+        // Bubbles rising inside.
+        float rings = 0.0;
+        float fills = 0.0;
+        for (int i = 0; i < 7; i++) {
+          float fi = float(i);
+          float h = fract(sin(fi * 91.7) * 4375.85);
+          vec2 c = vec2(h * 1.5 - 0.75, fract(t * (0.12 + 0.08 * h) + h * 3.1) * 2.6 - 1.3);
+          float r = 0.07 + 0.08 * fract(h * 7.3);
+          float d = length(b.xy - c);
+          rings = max(rings, smoothstep(0.025, 0.0, abs(d - r)));
+          fills = max(fills, smoothstep(r, r - 0.03, d));
+        }
+        ball = ball * 0.85 + 0.15 + vec3(0.55) * rings + vec3(0.12) * fills;
+      } else if (uBallSurface > 2.5 && uBallSurface < 3.5) {
+        // Circuit: glowing tracks and pads on a dark shell, with light running along them.
+        vec2 g = b.xy * 3.2 + b.z * 1.3;
+        vec2 cell = floor(g);
+        vec2 f = fract(g);
+        float pick = fract(sin(dot(cell, vec2(12.9, 78.2))) * 43758.5);
+        float track = pick < 0.5 ? smoothstep(0.06, 0.0, abs(f.x - 0.5)) : smoothstep(0.06, 0.0, abs(f.y - 0.5));
+        float pad = smoothstep(0.14, 0.08, length(f - 0.5)) * step(0.7, pick);
+        float run = 0.5 + 0.5 * sin(dot(cell, vec2(1.7, 2.3)) - t * 5.0);
+        vec3 shell = mix(vec3(0.04, 0.08, 0.14), ball * 0.35, 0.4);
+        ball = shell + vec3(0.25, 0.95, 1.0) * max(track, pad) * (0.45 + 0.75 * run);
+      } else if (uBallSurface > 3.5 && uBallSurface < 4.5) {
+        // Galaxy: deep space with a soft swirl of colour and twinkling stars.
+        float swirl = sin(3.0 * b.x + 2.0 * sin(2.0 * b.y + t * 0.3)) * sin(2.5 * b.y - 1.5 * b.z + t * 0.2);
+        vec3 space = mix(vec3(0.03, 0.02, 0.12), vec3(0.35, 0.12, 0.55), 0.5 + 0.5 * swirl);
+        space = mix(space, vec3(0.1, 0.35, 0.75), 0.3 * smoothstep(0.2, 0.9, sin(4.0 * b.x - 3.0 * b.y + t * 0.4)));
+        vec2 sc = floor(b.xy * 9.0 + b.z * 3.0);
+        float star = step(0.82, fract(sin(dot(sc, vec2(41.3, 289.1))) * 43758.5));
+        vec2 sf = fract(b.xy * 9.0 + b.z * 3.0) - 0.5 - 0.25 * (vec2(fract(sin(dot(sc, vec2(3.1, 7.7))) * 917.3), fract(sin(dot(sc, vec2(5.3, 1.9))) * 517.1)) - 0.5);
+        float twinkle = 0.5 + 0.5 * sin(t * 3.0 + dot(sc, vec2(7.1, 3.7)));
+        float glint = smoothstep(0.16, 0.0, length(sf)) + 0.5 * smoothstep(0.03, 0.0, min(abs(sf.x), abs(sf.y))) * smoothstep(0.3, 0.0, length(sf));
+        ball = space + vec3(1.0, 0.95, 0.85) * star * glint * (0.6 + 0.4 * twinkle);
+      } else if (uBallSurface > 4.5) {
+        // Magma: dark rock split by glowing cracks that pulse.
+        vec4 v = lookVoronoi(b.xy * 2.6 + vec2(b.z * 1.1, t * 0.05));
+        float crack = smoothstep(0.09, 0.0, v.y);
+        float heat = 0.6 + 0.4 * sin(t * 2.0 + v.z * 3.0);
+        vec3 rock = mix(vec3(0.08, 0.05, 0.05), vec3(0.22, 0.12, 0.1), lit);
+        ball = rock + vec3(1.0, 0.45, 0.08) * crack * heat + vec3(1.0, 0.85, 0.3) * crack * crack * heat * 0.5;
+      }
+      // Charging: the ball fills with light while it works, and a bright band sweeps up it.
+      if (uBallMove.x > 4.5) {
+        float charge = uBallMove.z;
+        float sweep = smoothstep(0.12, 0.0, abs(b.y - mix(-1.1, 1.1, fract(t * 0.6))));
+        ball = mix(ball, vec3(1.0), 0.45 * charge) + vec3(0.5) * sweep * (0.3 + 0.7 * charge);
+      }
+      headColor = mix(headColor, ball, gShape);
+    }
     if (hit && (gSpin * normal).z > 0.0) {
       float aa = 1.5 * px / eyeScale;
       vec2 left = eye(spun.xy / eyeScale - eyeLeft, -1.0, uOpen.x, aa);
@@ -557,6 +631,22 @@ void main() {
     paint = headColor * headAlpha + paint * (1.0 - cover);
     alpha = headAlpha + alpha * (1.0 - cover);
     gHeadCover = cover;
+  }
+
+  // Orbiting: three small lights circle the ball, behind it on the far side of their path.
+  if (uBallMove.x > 3.5 && uBallMove.x < 4.5 && gShape > 0.5) {
+    for (int i = 0; i < 3; i++) {
+      float fi = float(i);
+      float ang = uBallMove.y * (1.6 + 0.3 * fi) + fi * 2.094;
+      vec2 c = headAt.xy + vec2(cos(ang) * 1.75, sin(ang) * 0.45 + 0.1 * (fi - 1.0)) * uBallR * max(uBallBound.y, 1.0);
+      float front = step(0.0, -sin(ang));
+      float dot_ = (1.0 - smoothstep(0.016, 0.02, length(p - c))) * gShape;
+      float halo = (1.0 - smoothstep(0.0, 0.05, length(p - c))) * 0.6 * gShape;
+      float show = max(dot_, halo) * (front > 0.5 ? 1.0 : 1.0 - headAlpha);
+      vec3 col = mix(vec3(1.0, 0.85, 0.45), vec3(1.0), dot_);
+      paint = col * show + paint * (1.0 - show);
+      alpha = show + alpha * (1.0 - show);
+    }
   }
 
   // The hands, over everything. They go while the figure gathers into the ball, and the portrait has none.

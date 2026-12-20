@@ -1,6 +1,6 @@
 import { Component, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Visi, createVisi, useVisi, FEELING_NAMES, ACCENT_NAMES, ACTIVITY_NAMES, FIGURE_NAMES, HEAD_NAMES, BODY_NAMES, LOOK_TIERS, POSE_NAMES, POSES, HAND_SHAPE_NAMES } from 'visi-react';
+import { Visi, createVisi, useVisi, FEELING_NAMES, ACCENT_NAMES, ACTIVITY_NAMES, FIGURE_NAMES, HEAD_NAMES, BODY_NAMES, LOOK_TIERS, POSE_NAMES, POSES, HAND_SHAPE_NAMES, BALL_SHAPE_NAMES, BALL_SURFACE_NAMES, BALL_MOTION_NAMES } from 'visi-react';
 import { isTalking } from 'visi-core/activities.ts';
 import { FIGURES, allowed } from 'visi-core/parts/figure.ts';
 import { Studio, loadLab } from './studio.jsx';
@@ -375,6 +375,16 @@ function App() {
               <button className={`chip ${state.form === 'figure' ? 'on' : ''}`} onClick={() => doForm('figure')}>Figure</button>
               <button className={`chip ${state.form === 'ball' ? 'on' : ''}`} onClick={() => doForm('ball')}>Ball</button>
             </div>
+            {[['shape', 'Ball shape', BALL_SHAPE_NAMES], ['surface', 'Ball surface', BALL_SURFACE_NAMES], ['motion', 'Ball motion', BALL_MOTION_NAMES]].map(([part, title, names]) => (
+              <div key={part}>
+                <label className="lbl">{title}</label>
+                <Chips items={names} active={state.ball?.[part]} onPick={(v) => {
+                  visi.setBall({ [part]: v });
+                  if (state.form !== 'ball') visi.form('ball');
+                  setCaption({ title: `Ball ${part}: ${pretty(v)}`, text: 'The ball it folds into while it works.' });
+                }} />
+              </div>
+            ))}
           </section>
           <section className="panel">
             <h2>Feeling</h2>

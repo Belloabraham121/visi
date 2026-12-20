@@ -16,6 +16,10 @@ uniform vec4 uWaveA;     // the way a wave runs across the ball, and where its f
 uniform vec4 uWaveB;     // the wave before it, still leaving
 uniform float uRag;      // how ragged a wave's front is. 1 is the plain ball's
 uniform vec3 uSpike;     // angle between spikes in radians, the tallest spike in units, the wave's length in radii
+uniform float uBallShape;   // 0 orb, 1 drop, 2 gem, 3 cube, 4 star, 5 blob, 6 pebble
+uniform vec2 uBallBound;    // the least and the most the shape reaches, as shares of the radius
+uniform float uBallSurface; // 0 spikes, 1 glass, 2 bubbles, 3 circuit, 4 galaxy, 5 magma
+uniform vec3 uBallMove;     // the motion: 0 spin, 1 pulse, 2 bounce, 3 jelly, 4 orbit, 5 charge; its phase in seconds; how far it has charged, 0 to 1
 
 const vec2 BALL_AT = vec2(${f(BALL.centre.x)}, ${f(BALL.centre.y)});
 const float SPIKE_FILL = 0.92;   // how much of its place in the lattice a spike's foot fills
@@ -79,12 +83,64 @@ float ballSwell(vec3 dir) {
   return swellMost() * roll / 1.7;
 }
 
+// The ball's shape: how far out its surface is in a direction, as a share of the radius. Every shape is
+// round about its own middle in this sense (one surface point in each direction), so the same walk finds it.
+float ballShapeAt(vec3 dir) {
+  float shape = uBallShape;
+  if (shape < 0.5) return 1.0;
+  vec3 a = abs(dir);
+  if (shape < 1.5) {
+    // A drop: round below, drawn up into a soft point.
+    float up = max(dir.y, 0.0);
+    return mix(1.0, 1.65, up * up * up) * (1.0 - 0.06 * max(-dir.y, 0.0));
+  }
+  if (shape < 2.5) {
+    // A gem: where an eight-sided and a six-sided solid meet, so its faces catch the light.
+    return 1.08 * min(1.45 / (a.x + a.y + a.z), 1.0 / max(a.x, max(a.y, a.z)));
+  }
+  if (shape < 3.5) {
+    // A soft cube.
+    vec3 b = a * a * a;
+    return 0.92 / pow(dot(b, b), 1.0 / 6.0);
+  }
+  if (shape < 4.5) {
+    // A puffy five-pointed star, flat front to back.
+    float ang = atan(dir.x, dir.y);
+    float points = 0.5 + 0.5 * cos(5.0 * ang);
+    float star = mix(0.7, 1.28, points * points);
+    float flat_ = sqrt(max(1.0 - dir.z * dir.z, 0.0));
+    return mix(0.72, star, flat_);
+  }
+  if (shape < 5.5) {
+    // A blob: soft lumps that roll round it.
+    float t = uClock;
+    return 1.0 + 0.14 * sin(3.0 * dir.x + 1.3 * t) * sin(2.0 * dir.y - 0.9 * t + 1.0) + 0.1 * sin(4.0 * dir.z + 2.0 * dir.x + 1.7 * t);
+  }
+  // A pebble: wide and low.
+  return 1.0 / length(dir / vec3(1.38, 0.82, 1.05));
+}
+
+// Where the ball's surface is in a direction, swell and all, in units.
+float ballGround(vec3 dir) {
+  return uBallR * ballShapeAt(dir) + ballSwell(dir);
+}
+
 // The ball without its spikes, about its own middle.
 float ballDistance(vec3 q) {
   vec3 stretch = ballStretch();
   vec3 s = q * stretch;
   float r = length(s);
-  return (r - uBallR - ballSwell(s / max(r, 1e-4))) / max(stretch.x, stretch.y);
+  // Below 1 a shape is narrower somewhere than the round ball, and the distance is measured shorter to stay safe.
+  return (r - ballGround(s / max(r, 1e-4))) * min(1.0, uBallBound.x) / max(stretch.x, stretch.y);
+}
+
+// Which way the ball's surface faces at a point in its own frame, found from the shape.
+vec3 ballNormalAt(vec3 q) {
+  const float e = 0.002;
+  return normalize(vec3(
+    ballDistance(q + vec3(e, 0.0, 0.0)) - ballDistance(q - vec3(e, 0.0, 0.0)),
+    ballDistance(q + vec3(0.0, e, 0.0)) - ballDistance(q - vec3(0.0, e, 0.0)),
+    ballDistance(q + vec3(0.0, 0.0, e)) - ballDistance(q - vec3(0.0, 0.0, e))) + 1e-6);
 }
 
 // The middle of the spike nearest a direction, and a number of its own from 0
@@ -149,7 +205,7 @@ float spikeGap(float across, float above, float tall) {
 float ballGapAt(vec3 s, out vec4 near, out float tall, out float above) {
   float r = length(s);
   vec3 dir = s / max(r, 1e-4);
-  above = r - uBallR - ballSwell(dir);
+  above = r - ballGround(dir);
   tall = 0.0;
   near = vec4(0.0);
   float most = uSpike.y * gGrow;
@@ -175,13 +231,13 @@ vec3 ballWalk(vec3 o, vec3 d, float edge, out vec3 foot) {
   vec3 sd = d * stretch;
   float aa = dot(sd, sd), bb = dot(so, sd), cc = dot(so, so);
   float most = uSpike.y * gGrow;
-  float outer = uBallR + swellMost() + most + edge;
+  float outer = uBallR * max(uBallBound.y, 1.0) + swellMost() + most + edge;
   float found = bb * bb - aa * (cc - outer * outer);
   if (found <= 0.0) return vec3(0.0);
   float from = (-bb - sqrt(found)) / aa;
   float to = (-bb + sqrt(found)) / aa;
   // Once inside this, the ray is under the surface whatever the swell.
-  float inner = uBallR - swellMost() - 0.002;
+  float inner = uBallR * min(uBallBound.x, 1.0) - swellMost() - 0.002;
   float under = bb * bb - aa * (cc - inner * inner);
   if (under > 0.0) to = (-bb - sqrt(under)) / aa;
 
@@ -218,7 +274,7 @@ vec3 ballWalk(vec3 o, vec3 d, float edge, out vec3 foot) {
       vec3 s = so + sd * mid;
       float r = length(s);
       vec3 dir = s / max(r, 1e-4);
-      float over = r - uBallR - ballSwell(dir);
+      float over = r - ballGround(dir);
       float gap = spikeGap(length(dir - struck.xyz) * uBallR, over, struckTall);
       if (gap < 0.0) t = mid; else outside = mid;
     }
@@ -234,7 +290,7 @@ vec3 ballWalk(vec3 o, vec3 d, float edge, out vec3 foot) {
   vec3 s = so + sd * t;
   float r = length(s);
   vec3 dir = s / max(r, 1e-4);
-  float ground = uBallR + ballSwell(dir);
+  float ground = ballGround(dir);
   foot = dir * ground / stretch;
   float high = clamp((r - ground) / max(uSpike.y, 1e-4), 0.0, 1.0);
   return vec3(hit ? 1.0 : 1.0 - smoothstep(0.0, edge, nearest), high, risen);
