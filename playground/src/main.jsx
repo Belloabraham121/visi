@@ -4,7 +4,7 @@ import { Visi, createVisi, useVisi, FEELING_NAMES, ACCENT_NAMES, ACTIVITY_NAMES,
 import { isTalking } from 'visi-core/activities.ts';
 import { FIGURES, allowed } from 'visi-core/parts/figure.ts';
 import { Studio, loadLab } from './studio.jsx';
-import { talkLive } from './gemini.js';
+import { talkLive, LIVE_MODELS, LIVE_VOICES, LIVE_DEFAULTS } from './gemini.js';
 import './style.css';
 
 // saved heads, feelings and gestures go back into Visi before any face is made
@@ -89,6 +89,68 @@ function Tile({ figure, tune, chosen, onPick }) {
   );
 }
 
+// Talk live settings, kept in this browser only.
+const LIVE_KEY = 'visi-live-settings';
+function loadLive() {
+  try {
+    return { ...LIVE_DEFAULTS, ...JSON.parse(localStorage.getItem(LIVE_KEY) ?? '{}') };
+  } catch {
+    return { ...LIVE_DEFAULTS };
+  }
+}
+
+/** The Settings dialog: the Gemini key, the voice model and the voice. */
+function Settings({ value, onSave, onClose }) {
+  const [draft, setDraft] = useState(value);
+  const [show, setShow] = useState(false);
+  const known = LIVE_MODELS.some((m) => m.id === draft.model);
+  const [other, setOther] = useState(!known);
+  const set = (patch) => setDraft((d) => ({ ...d, ...patch }));
+  useEffect(() => {
+    const esc = (e) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', esc);
+    return () => window.removeEventListener('keydown', esc);
+  }, [onClose]);
+  return (
+    <div className="modal-back" onClick={onClose}>
+      <div className="modal" role="dialog" aria-modal="true" aria-labelledby="settings-title" onClick={(e) => e.stopPropagation()}>
+        <h2 id="settings-title">Settings</h2>
+        <label className="field">
+          <span>Gemini API key</span>
+          <div className="row">
+            <input type={show ? 'text' : 'password'} value={draft.key} placeholder="Paste your key" autoComplete="off" spellCheck={false} onChange={(e) => set({ key: e.target.value })} />
+            <button className="ghost" type="button" onClick={() => setShow((s) => !s)}>{show ? 'Hide' : 'Show'}</button>
+          </div>
+          <small>Kept in this browser only. Empty uses the key in playground/.env.local.</small>
+        </label>
+        <label className="field">
+          <span>Voice model</span>
+          <select value={other ? 'other' : draft.model} onChange={(e) => (e.target.value === 'other' ? setOther(true) : (setOther(false), set({ model: e.target.value })))}>
+            {LIVE_MODELS.map((m) => (
+              <option key={m.id} value={m.id}>{m.label} ({m.note})</option>
+            ))}
+            <option value="other">Other model id…</option>
+          </select>
+          {other && <input value={draft.model} placeholder="gemini-…" spellCheck={false} onChange={(e) => set({ model: e.target.value })} />}
+        </label>
+        <label className="field">
+          <span>Voice</span>
+          <select value={draft.voice} onChange={(e) => set({ voice: e.target.value })}>
+            {LIVE_VOICES.map((v) => (
+              <option key={v} value={v}>{v}</option>
+            ))}
+          </select>
+        </label>
+        <div className="row end">
+          {value.key && <button className="ghost" type="button" onClick={() => onSave({ ...draft, key: '' })}>Forget key</button>}
+          <button className="ghost" type="button" onClick={onClose}>Cancel</button>
+          <button className="primary" type="button" onClick={() => onSave({ ...draft, model: draft.model.trim() || LIVE_DEFAULTS.model })}>Save</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function Chips({ items, active, onPick, disabled = () => false }) {
   return (
     <div className="chips">
@@ -170,6 +232,15 @@ function App() {
   const live = useRef(null);
   const [liveOn, setLiveOn] = useState(false);
   const [liveLog, setLiveLog] = useState([]);
+  const [liveSettings, setLiveSettings] = useState(loadLive);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const saveSettings = (next) => {
+    setLiveSettings(next);
+    localStorage.setItem(LIVE_KEY, JSON.stringify(next));
+    setSettingsOpen(false);
+    const named = LIVE_MODELS.find((m) => m.id === next.model)?.label ?? next.model;
+    setCaption({ title: 'Settings saved', text: `Talk live uses ${named}${next.voice !== 'Default' ? ` with the ${next.voice} voice` : ''}${next.key ? '' : ', with the key from .env.local'}.` });
+  };
   const hear = ({ kind, text }) =>
     setLiveLog((log) => {
       const last = log[log.length - 1];
@@ -194,7 +265,7 @@ function App() {
         live.current = null;
         setLiveOn(false);
       }
-    });
+    }, liveSettings);
     live.current = ended ? null : call;
   };
   // A new store (another character) ends the call.
@@ -297,6 +368,7 @@ function App() {
         <div className="brand"><span className="dot" />visi <span className="tag">Incantly lab</span></div>
         <div className="nav-actions">
           <button className={liveOn ? 'primary' : 'ghost'} onClick={toggleLive}>{liveOn ? 'Hang up' : 'Talk live (Gemini)'}</button>
+          <button className="ghost" onClick={() => setSettingsOpen(true)} disabled={liveOn} title={liveOn ? 'Hang up to change the settings' : 'Gemini key, voice model and voice'}>Settings</button>
           <button className="primary" onClick={touring ? reset : tour}>{touring ? 'Stop tour' : 'Play the tour'}</button>
           <button className="ghost" onClick={reset}>Reset</button>
         </div>
@@ -497,6 +569,7 @@ function App() {
           </section>
         </aside>
       </main>
+      {settingsOpen && <Settings value={liveSettings} onSave={saveSettings} onClose={() => setSettingsOpen(false)} />}
     </div>
   );
 }

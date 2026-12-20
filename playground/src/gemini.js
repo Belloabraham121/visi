@@ -1,10 +1,20 @@
-// Talk live with Gemini Live 1 over its WebSocket (BidiGenerateContent), with Visi as the face.
+// Talk live with a Gemini Live model over its WebSocket (BidiGenerateContent), with Visi as the face.
 // The microphone goes up as 16 kHz PCM; Gemini's voice comes back as 24 kHz PCM and is played here. While it plays,
 // its loudness drives visi.voice(), so the head and the talking hands move with each word. Gemini calls the express
 // tool for its feelings, gestures, hand poses and dances.
 import { expressTool } from 'visi-react';
 
-const MODEL = 'gemini-live-1';
+/** The Live models that speak over this WebSocket, for the Settings dropdown. */
+export const LIVE_MODELS = [
+  { id: 'gemini-3.8-live', label: 'Gemini 3.8 Live', note: 'fast voice, built-in reasoning' },
+  { id: 'gemini-3.8-live-extended-thinking', label: 'Gemini 3.8 Live Extended Thinking', note: 'thinks more, a little slower' },
+  { id: 'gemini-live-1', label: 'Gemini Live 1', note: 'production voice agents' },
+  { id: 'gemini-4-live', label: 'Gemini 4 Live', note: 'older apps' },
+  { id: 'gemini-3.1-flash-live-preview', label: 'Gemini 3.1 Flash Live (preview)', note: 'preview' },
+];
+/** Some of the preset voices. Default leaves it to the model (Zephyr). */
+export const LIVE_VOICES = ['Default', 'Zephyr', 'Puck', 'Charon', 'Kore', 'Fenrir', 'Aoede', 'Leda', 'Orus'];
+export const LIVE_DEFAULTS = { key: '', model: 'gemini-3.8-live', voice: 'Default' };
 const URL_BASE = 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained';
 
 const PROMPT = `You are Visi, a small glowing character on the user's screen. You talk with the user by voice.
@@ -50,9 +60,13 @@ const fromBase64 = (data) => {
 
 /**
  * Starts a live talk. `onEvent` hears { kind: 'status' | 'user' | 'model' | 'tool' | 'error', text }.
+ * `settings` has the key (or empty, for the one in .env.local), the model's id and a voice name or Default.
  * Returns { stop } to hang up.
  */
-export async function talkLive(visi, onEvent) {
+export async function talkLive(visi, onEvent, settings = LIVE_DEFAULTS) {
+  const model = settings.model?.trim() || LIVE_DEFAULTS.model;
+  const voice = settings.voice && settings.voice !== 'Default' ? settings.voice : null;
+  const named = LIVE_MODELS.find((m) => m.id === model)?.label ?? model;
   const say = (kind, text) => onEvent?.({ kind, text });
   const tool = expressTool(visi);
   let socket = null;
@@ -208,16 +222,16 @@ export async function talkLive(visi, onEvent) {
 
   try {
     say('status', 'Getting a token…');
-    const res = await fetch('/api/gemini-token', { method: 'POST' });
+    const res = await fetch('/api/gemini-token', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key: settings.key ?? '' }) });
     const body = await res.json();
     if (!res.ok) throw new Error(body.error ?? `token request failed (${res.status})`);
-    say('status', 'Connecting to Gemini Live 1…');
+    say('status', `Connecting to ${named}…`);
     socket = new WebSocket(`${URL_BASE}?access_token=${encodeURIComponent(body.token)}`);
     socket.onopen = () => {
       socket.send(JSON.stringify({
         setup: {
-          model: `models/${MODEL}`,
-          generationConfig: { responseModalities: ['AUDIO'] },
+          model: `models/${model}`,
+          generationConfig: { responseModalities: ['AUDIO'], ...(voice ? { speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } } } } : {}) },
           systemInstruction: { parts: [{ text: PROMPT }] },
           tools: [{ functionDeclarations: [{ name: tool.name, description: tool.description, parameters: forGemini(tool.schema) }] }],
           inputAudioTranscription: {},

@@ -6,10 +6,26 @@ import { fileURLToPath } from 'node:url';
 const visi = fileURLToPath(new URL('..', import.meta.url));
 const here = fileURLToPath(new URL('.', import.meta.url));
 
-// Talk live: the page asks this dev server for a short-lived Gemini token, so the API key stays on this computer and
-// never reaches the browser. Put the key in playground/.env.local as GEMINI_API_KEY=... (that file is not committed).
+// Talk live: the page asks this dev server for a short-lived Gemini token and connects with that, not the key. The key
+// comes from the page's Settings (kept in that browser only) or from playground/.env.local as GEMINI_API_KEY=... (not committed).
 function geminiToken(mode) {
-  const key = loadEnv(mode, here, '').GEMINI_API_KEY || process.env.GEMINI_API_KEY;
+  const envKey = loadEnv(mode, here, '').GEMINI_API_KEY || process.env.GEMINI_API_KEY;
+  // A key typed in the page's Settings comes in the request body and is used for that one token only; it is never stored or logged here.
+  const readBody = (req) =>
+    new Promise((resolve) => {
+      let text = '';
+      req.on('data', (chunk) => {
+        text += chunk;
+        if (text.length > 10_000) req.destroy();
+      });
+      req.on('end', () => {
+        try {
+          resolve(JSON.parse(text || '{}'));
+        } catch {
+          resolve({});
+        }
+      });
+    });
   return {
     name: 'gemini-token',
     configureServer(server) {
@@ -19,9 +35,11 @@ function geminiToken(mode) {
           res.statusCode = 405;
           return res.end(JSON.stringify({ error: 'Use POST.' }));
         }
+        const sent = await readBody(req);
+        const key = (typeof sent.key === 'string' && sent.key.trim()) || envKey;
         if (!key) {
           res.statusCode = 503;
-          return res.end(JSON.stringify({ error: 'No Gemini key. Put GEMINI_API_KEY=... in visi/playground/.env.local and restart the playground.' }));
+          return res.end(JSON.stringify({ error: 'No Gemini key. Add one in Settings, or put GEMINI_API_KEY=... in visi/playground/.env.local and restart the playground.' }));
         }
         try {
           const now = Date.now();
