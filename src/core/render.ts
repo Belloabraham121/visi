@@ -13,7 +13,7 @@ import { feelingAt, feelingsFor } from "./pad.ts";
 import { labStamp } from "./lab.ts";
 import { danceAt, routineAt, type DanceName, type Routine } from "./dances.ts";
 import { BALL_BOUNDS, BALL_DEFAULT, BALL_MOTIONS, BALL_SHAPES, BALL_SURFACES, CHARGE_TIME } from "./balls.ts";
-import { HAND_SHAPES, POSES, easeHand, talkingHands, moving as handMoving, numbersOf, type HandMotion, type HandNumbers, type HandPose, type Pose } from "./hands.ts";
+import { HAND_REACH, HAND_SHAPES, POSES, capHeight, easeHand, talkingHands, moving as handMoving, numbersOf, type HandMotion, type HandNumbers, type HandPose, type Pose } from "./hands.ts";
 import { LOOKS, type LookName } from "./shader/looks/index.ts";
 
 /** A colour as three numbers 0 to 1, or null when it is not a six-digit hex colour. */
@@ -470,6 +470,10 @@ export function mount(canvas: HTMLCanvasElement, visi: { readonly state: VisiSta
       }
       const drawR = { ...handsNow.right };
       const drawL = { ...handsNow.left };
+      // The highest a hand goes, for every pose, dance and talking hand alike: its middle stops softly at HAND_REACH
+      // above the top of the head, so a raised hand or a dance never flies off over it.
+      const ceiling = headAtY + figure.half * headTall + HAND_REACH.above;
+      const cap = (d: HandNumbers) => (d.y = capHeight(d.y, ceiling));
       if (!still && dw <= 0.5) {
         // A pose's own movement (a dance brings its own), in the hand's own share of the shoulders, then back to units.
         const motion: HandMotion = state.hands === "point" && state.pointAt ? "tap" : pose.motion;
@@ -497,6 +501,8 @@ export function mount(canvas: HTMLCanvasElement, visi: { readonly state: VisiSta
           d.x = side * (touch + (0.5 * shoulders - touch) * open);
         }
       }
+      cap(drawR);
+      cap(drawL);
       program.set("uHandShape", HAND_SHAPES[state.handShape] ?? 0);
       program.set("uHandWidth", drawR.width, drawL.width);
       program.set("uHandBack", drawR.back, drawL.back);

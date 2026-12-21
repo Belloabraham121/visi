@@ -22,7 +22,7 @@ const numbers = (move) => [move.sway, move.reachX, move.reachY, move.roll, move.
 const beat = 60 / DANCE_BPM;
 const same = (a, b) => a.length === b.length && a.every((v, i) => Math.abs(v - b[i]) < 1e-6);
 
-check("there are 32 dances", DANCE_NAMES.length === 32, String(DANCE_NAMES.length));
+check("there are 33 dances", DANCE_NAMES.length === 33, String(DANCE_NAMES.length));
 for (const name of DANCE_NAMES) {
   let ok = true;
   for (let t = 0; t < 16; t += 0.137) if (!numbers(danceAt(name, t)).every(Number.isFinite)) ok = false;

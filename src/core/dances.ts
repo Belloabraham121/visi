@@ -403,6 +403,21 @@ export const DANCES = {
     },
   },
   // Bollywood: both hands up, the wrists twisting as if turning light bulbs, the shoulders bouncing.
+  // Boxing: fists up in a guard, a jab on every beat, left and right in turn, each fist growing as it comes at you.
+  boxing: {
+    means: "boxing, jabs left and right",
+    at: (b) => {
+      const which = Math.floor(b) % 2;
+      const t = b % 1;
+      const out = t < 0.2 ? ease(t / 0.2) : t < 0.35 ? 1 : 1 - ease((t - 0.35) / 0.65);
+      const fist = (jab: boolean) => {
+        const k = jab ? out : 0;
+        return hand({ x: 0.75 - 0.45 * k, y: 0.0 + 0.04 * k, turn: 20 - 15 * k, size: 1 + 0.5 * k, curl: FIST, thumb: 0.8, spread: 0, back: 1 });
+      };
+      const bob = Math.sin(b * Math.PI);
+      return { sway: 0.02 * bob, reachX: 0.015 * bob, reachY: -0.015 * Math.abs(bob), roll: 0.06 * (which ? 1 : -1) * out, nod: 0.08, sag: 0.01, right: fist(which === 0), left: fist(which === 1) };
+    },
+  },
   bollywood: {
     means: "bollywood, twisting light bulbs",
     at: (b) => {
@@ -464,6 +479,7 @@ export const ROUTINES = {
     { dance: "rock-on", beats: 8 },
     { dance: "air-guitar", beats: 8 },
     { dance: "air-drums", beats: 8 },
+    { dance: "boxing", beats: 8 },
     { dance: "concert", beats: 8 },
   ],
   "world-tour": [

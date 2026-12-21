@@ -154,6 +154,20 @@ export function moving(motion: HandMotion, clock: number, side: 1 | -1, out: Han
   }
 }
 
+/**
+ * The highest a hand reaches, the same for every pose, dance and talking hand: its middle may rise `above` units over
+ * the top of the head, and from `soft` units below that it slows, so it comes to rest there rather than stopping dead.
+ * 0 puts a raised hand's middle level with the top of the head, its fingers a little over it.
+ */
+export const HAND_REACH = { above: 0, soft: 0.05 } as const;
+
+/** A hand's height, kept under `ceiling` with a soft stop. */
+export function capHeight(y: number, ceiling: number, soft: number = HAND_REACH.soft) {
+  const knee = ceiling - soft;
+  if (y <= knee || soft <= 0) return Math.min(y, ceiling);
+  return knee + soft * (1 - Math.exp(-(y - knee) / soft));
+}
+
 // Talking hands: while it speaks with its hands free, they come up and move with the voice. The feeling picks the kind
 // of gestures (sharp ones when cross, wide ones when happy, small low ones when sad), each phrase takes the next of its
 // kind, every word gives the hands a beat, and a stressed word (emphasis) lifts them, so a cross voice raises a hand.
@@ -174,7 +188,14 @@ const fist = ({ beat, stress }: Beat) => hand({ x: 1.0, y: -0.02 - 0.09 * beat +
 const up = ({ beat, stress }: Beat) => hand({ x: 1.25, y: 0.14 + 0.03 * beat + 0.1 * stress, turn: -25, curl: OPEN, thumb: 0, thumbAngle: 60, spread: 0.8 });
 // Small and low, palms up: a quiet, sorry voice.
 const lowOpen = ({ beat }: Beat) => hand({ x: 1.0, y: -0.22 - 0.02 * beat, turn: -55, curl: [0.2, 0.25, 0.3, 0.35], thumb: 0.3, thumbAngle: 40, spread: 0.2, back: 1, width: 0.8 });
+// A punch: a fist by the chest that shoots towards the viewer on a stressed word, growing as it comes, knuckles first.
+const punch = ({ beat, stress }: Beat) => hand({ x: 0.75 - 0.35 * stress, y: -0.06 + 0.04 * stress - 0.03 * beat, turn: 15 - 10 * stress, size: 1 + 0.45 * stress, curl: FIST, thumb: 0.8, spread: 0, back: 1 });
+// The other fist pulled back by the ribs, as a punch goes.
+const guard = ({ beat }: Beat) => hand({ x: 0.9, y: -0.14 - 0.02 * beat, turn: 25, size: 0.95, curl: FIST, thumb: 0.8, spread: 0, back: 1 });
 const softer = (b: Beat, k: number): Beat => ({ beat: b.beat * k, stress: b.stress * k });
+/** Folds a hand towards a fist, `k` from 0 (as it is) to 1 (a fist). */
+const folded = (h: HandPose, k: number): HandPose =>
+  k <= 0 ? h : { ...h, curl: [h.curl[0] + (1 - h.curl[0]) * k, h.curl[1] + (1 - h.curl[1]) * k, h.curl[2] + (1 - h.curl[2]) * k, h.curl[3] + (1 - h.curl[3]) * k], thumb: h.thumb + (0.8 - h.thumb) * k, spread: h.spread * (1 - k) };
 
 /** The gestures a phrase can take: where both hands are, for the word's beat and stress. */
 export const TALK_GESTURES = {
@@ -189,13 +210,15 @@ export const TALK_GESTURES = {
   "fist-beat": (b: Beat) => ({ right: fist(b), left: chop(softer(b, 0.5)) }),
   "hands-up": (b: Beat) => ({ right: up(b), left: up(softer(b, 0.9)) }),
   "low-open": (b: Beat) => ({ right: lowOpen(b), left: lowOpen(softer(b, 0.8)) }),
+  punch: (b: Beat) => ({ right: punch(b), left: guard(b) }),
+  "punch-left": (b: Beat) => ({ right: guard(b), left: punch(b) }),
 } as const;
 export type TalkGestureName = keyof typeof TALK_GESTURES;
 export const TALK_GESTURE_NAMES = Object.keys(TALK_GESTURES) as TalkGestureName[];
 
 /** The kinds of talking, by feeling, and the gestures each takes in turn. */
 export const TALK_MOODS = {
-  cross: ["chop", "raise-hand", "finger-wag", "fist-beat"],
+  cross: ["chop", "punch", "raise-hand", "finger-wag", "fist-beat", "punch-left"],
   happy: ["spread", "offer", "explain-right", "hands-up", "explain-left"],
   low: ["low-open", "explain-right", "low-open", "explain-left"],
   calm: ["offer", "explain-right", "pinch-right", "explain-left"],
@@ -223,6 +246,8 @@ export function talkingHands(phrases: number, beat: number, phrase: number, feel
   const name = set[((phrases % n) + n) % n]!;
   const size = Math.min(1.3, Math.max(0.35, 0.65 + 0.55 * feel.arousal));
   const pose = TALK_GESTURES[name]({ beat: Math.min(1, beat * size), stress: Math.min(1, stress * size) });
-  const sink = (h: HandPose): HandPose => ({ ...h, y: h.y + (low.y - h.y) * (1 - phrase) * 0.6 });
+  // A cross voice clenches: on a stressed word an open hand folds most of the way into a fist, and opens again after.
+  const clench = mood === "cross" && name !== "finger-wag" ? Math.min(1, stress * size) * 0.85 : 0;
+  const sink = (h: HandPose): HandPose => ({ ...folded(h, clench), y: h.y + (low.y - h.y) * (1 - phrase) * 0.6 });
   return { name, mood, right: sink(pose.right), left: sink(pose.left) };
 }
