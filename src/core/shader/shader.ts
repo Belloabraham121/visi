@@ -653,6 +653,7 @@ void main() {
   float handDist = 1.0;
   vec3 handNormal = vec3(0.0, 0.0, 1.0);
   float handCover = 0.0;
+  vec2 handHome = vec2(0.0);
   if (uFace < 0.5) {
     float keep = 1.0 - smoothstep(0.0, 0.3, uBall);
     float dR;
@@ -670,6 +671,7 @@ void main() {
           handCover = h.a;
           handDist = k == 0 ? dR : dL;
           handNormal = k == 0 ? nR : nL;
+          handHome = k == 0 ? uHandR.xy : uHandL.xy;
         }
       }
     }
@@ -683,7 +685,14 @@ void main() {
   L.paint = paint;
   L.alpha = alpha;
   L.colour = alpha > 1e-4 ? paint / alpha : vec3(0.0);
-  L.frag = gl_FragCoord.xy;
+  // A look's dots, strokes and grain are painted on the figure, not on the glass in front of it: they are read where
+  // the pixel is on the head (turning with it), on the body (moving with it) or on a hand, so they move as it moves.
+  // Kept in pixels, so a pattern's size on screen stays as it was.
+  vec2 on = gHeadCover > 0.5 ? gHeadShare.xy * headR : gBodyAt;
+  if (handCover > 0.5) on = p - handHome + vec2(3.1, 1.7);
+  L.on = on;
+  L.frag = on / px + 0.5 * uRes;
+  L.screen = gl_FragCoord.xy;
   L.res = uRes;
   L.px = px;
   L.p = p;

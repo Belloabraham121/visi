@@ -127,10 +127,10 @@ vec4 lookGlitch(Look L) {
   c.b = mix(c.b, 1.0, clamp(edge * (0.5 + L.normal.x * 0.5), 0.0, 1.0) * 0.8);
   c.g *= 1.0 - edge * 0.6;
   c *= vec3(1.0, 0.85, 1.2);
-  c *= 0.78 + 0.22 * sin(L.frag.y * 1.6 + L.time * 6.0);
-  float bar = step(0.9, lookHash(vec2(floor(L.frag.y / 9.0), t)));
+  c *= 0.78 + 0.22 * sin(L.screen.y * 1.6 + L.time * 6.0);
+  float bar = step(0.9, lookHash(vec2(floor(L.screen.y / 9.0), t)));
   c = mix(c, c.bgr * 1.3, bar * 0.6);
-  float a = L.alpha * (1.0 - 0.25 * step(0.95, lookHash(vec2(floor(L.frag.y / 4.0), t + 5.0))));
+  float a = L.alpha * (1.0 - 0.25 * step(0.95, lookHash(vec2(floor(L.screen.y / 4.0), t + 5.0))));
   return vec4(lookEasyEye(c, L, vec3(0.8, 1.0, 1.0)), a);
 }
 
@@ -166,7 +166,7 @@ vec4 lookArtDeco(Look L) {
   vec3 gold = vec3(0.86, 0.66, 0.22);
   vec3 blk = vec3(0.04, 0.035, 0.03);
   float l = clamp(lookLight(L.normal) * 0.7 + lookLuma(L.colour) * 0.4, 0.0, 1.0);
-  vec2 p = L.p / max(L.size, 0.01);
+  vec2 p = L.on / max(L.size, 0.01);
   float rays = abs(fract(atan(p.y, p.x) * 14.0 / 6.2832) - 0.5) * 2.0;
   float ray = 1.0 - smoothstep(l * 0.9 - 0.05, l * 0.9 + 0.05, rays);
   float rings = abs(fract(length(p) * 5.0 / uLookSize) - 0.5) * 2.0;
@@ -184,7 +184,7 @@ vec4 lookBauhaus(Look L) {
   vec3 blk = vec3(0.05);
   float l = lookLight(L.normal);
   vec3 c = l > 0.62 ? yel : (l > 0.3 ? red : blu);
-  vec2 p = L.p / max(L.size, 0.01);
+  vec2 p = L.on / max(L.size, 0.01);
   if (L.head < 0.5) c = p.x < 0.0 ? blu : red;
   // Geometric blocks: a black diagonal bar and a black half disc.
   float bar = step(abs((p.x + p.y) * 0.7071 - 0.2), 0.12) * L.head;
@@ -199,7 +199,7 @@ vec4 lookBauhaus(Look L) {
 vec4 lookVaporwave(Look L) {
   float s = uLookSize;
   float l = clamp(lookLight(L.normal) * 0.6 + lookLuma(L.colour) * 0.5, 0.0, 1.0);
-  float y = clamp(L.p.y / max(L.size, 0.01) * 0.5 + 0.5, 0.0, 1.0);
+  float y = clamp(L.on.y / max(L.size, 0.01) * 0.5 + 0.5, 0.0, 1.0);
   vec3 top = vec3(1.0, 0.45, 0.8);
   vec3 mid = vec3(0.7, 0.55, 1.0);
   vec3 bot = vec3(0.3, 0.9, 0.95);
@@ -224,7 +224,7 @@ vec4 lookCyberpunk(Look L) {
   float e = lookEdgePx(L);
   float rim = exp(-e / (5.0 * uLookSize));
   float glow = exp(-e / (22.0 * uLookSize));
-  float side = clamp(L.p.x / max(L.size, 0.01) * 0.8 + L.normal.x * 0.8, -1.0, 1.0) * 0.5 + 0.5;
+  float side = clamp(L.on.x / max(L.size, 0.01) * 0.8 + L.normal.x * 0.8, -1.0, 1.0) * 0.5 + 0.5;
   vec3 neon = mix(vec3(1.0, 0.1, 0.65), vec3(0.1, 0.95, 1.0), side);
   c += neon * (rim * 1.2 + glow * 0.35);
   c *= 0.9 + 0.1 * sin(L.frag.y * 2.2);
@@ -253,7 +253,7 @@ vec4 lookFauvism(Look L) {
 
 vec4 lookOpArt(Look L) {
   float l = clamp(lookLuma(L.colour) * 0.5 + lookLight(L.normal) * 0.6, 0.0, 1.0);
-  float u = L.head > 0.5 ? L.p.y / max(L.size, 0.01) : L.bodyAt.y / max(L.size, 0.01);
+  float u = L.head > 0.5 ? L.on.y / max(L.size, 0.01) : L.bodyAt.y / max(L.size, 0.01);
   // The stripes bend round the form.
   float phase = u * 7.0 / uLookSize + L.normal.x * 2.2 + L.normal.y * 1.4 * L.head;
   float f = abs(fract(phase) - 0.5) * 2.0;

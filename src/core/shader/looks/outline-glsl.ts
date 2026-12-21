@@ -105,7 +105,7 @@ vec4 lookOutlineInkWash(Look L) {
   float low = smoothstep(0.1, -0.9, L.p.y / max(L.size, 1e-3));
   float mist = low * (1.0 - smoothstep(0.8, 2.2, abs(L.p.x) / max(L.size, 1e-3))) * (0.35 + 0.65 * lookFbm(L.frag * 0.008 / s + L.time * 0.02)) * 0.45;
   // The mist thins out before the canvas ends, so it has no hard bottom edge.
-  mist *= smoothstep(0.0, 0.12 * L.res.y, L.frag.y);
+  mist *= smoothstep(0.0, 0.12 * L.res.y, L.screen.y);
   float k = clamp(max(max(wash, brush), lookOutlineEye(L) * L.alpha * 0.85), 0.0, 1.0);
   vec3 c = mix(paper, ink, k);
   c = mix(c, mix(paper, ink, 0.25), mist * (1.0 - L.alpha));

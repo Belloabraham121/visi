@@ -22,10 +22,12 @@ struct Look {
   vec3 paint;     // the figure's colour, premultiplied by alpha
   float alpha;    // 0 outside the figure, 1 inside
   vec3 colour;    // the figure's colour, not premultiplied
-  vec2 frag;      // the pixel, in window pixels (gl_FragCoord.xy before any look moved it)
+  vec2 frag;      // where the pixel is on the figure's own surface, in pixels: patterns read here move with the figure
+  vec2 screen;    // the pixel, in window pixels (gl_FragCoord.xy): for what belongs to the screen, such as scanlines
   vec2 res;       // the window, in pixels
   float px;       // one pixel, in figure units
   vec2 p;         // where the pixel is on the figure, in figure units. The head's middle is near 0
+  vec2 on;        // where the pixel is on the figure's own surface, in units: on the head from its middle, turning with it
   vec3 normal;    // which way the surface faces the viewer, as seen on screen. z is towards the viewer
   float facing;   // 1 facing the viewer, 0 at the silhouette
   float head;     // how much of this pixel is the head, 0 to 1

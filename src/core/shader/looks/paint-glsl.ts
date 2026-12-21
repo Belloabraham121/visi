@@ -94,7 +94,7 @@ vec4 lookPtPost(Look L) {
   float z = uLookSize;
   vec2 q = L.frag / (95.0 * z);
   float w = lookFbm(q * 0.8) * 3.0 + 0.25 * lookNoise(L.frag / (9.0 * z));
-  float t = w * 4.5 + length(L.p) * 4.0;
+  float t = w * 4.5 + length(L.on) * 4.0;
   float st = fract(t);
   float line = smoothstep(0.0, 0.18, st) * (1.0 - smoothstep(0.82, 1.0, st));
   vec3 hsv = lookHsv(L.colour);
@@ -237,9 +237,9 @@ vec4 lookPtFuturism(Look L) {
   vec3 c = mix(vec3(0.15, 0.1, 0.35), vec3(0.95, 0.35, 0.1), smoothstep(0.15, 0.5, l));
   c = mix(c, vec3(1.0, 0.85, 0.35), smoothstep(0.55, 0.85, l));
   c = mix(c, vec3(1.0), smoothstep(0.9, 1.0, l));
-  float rowi = floor(L.frag.y / (5.0 * z));
-  float run = step(0.55, lookNoise(vec2((L.frag.x + L.time * 160.0 * lookHash(vec2(rowi, 1.0))) / (110.0 * z), rowi)));
-  float line = (1.0 - smoothstep(0.3, 0.5, abs(fract(L.frag.y / (5.0 * z)) - 0.5))) * run;
+  float rowi = floor(L.screen.y / (5.0 * z));
+  float run = step(0.55, lookNoise(vec2((L.screen.x + L.time * 160.0 * lookHash(vec2(rowi, 1.0))) / (110.0 * z), rowi)));
+  float line = (1.0 - smoothstep(0.3, 0.5, abs(fract(L.screen.y / (5.0 * z)) - 0.5))) * run;
   c = mix(c, vec3(0.1, 0.05, 0.25), echo * 0.6 * L.alpha);
   c = mix(c, vec3(1.0, 0.9, 0.6), line * 0.55 * L.alpha);
   float d = min(L.headDist, max(L.bodyDist, 0.0));
