@@ -311,14 +311,19 @@ vec2 mouth(vec2 at, float aa) {
   float cheek = 1.0;
   if (lines > 0.01) {
     float s = sign(at.x + 1e-5);
+    // It grows out of the mouth's own corner and curls up past it, one piece with the mouth, thinning to its tip.
     vec2 corner = vec2(s * wide, lift * 0.65);
-    vec2 a = corner + vec2(s * 0.16 * w, 0.2 * w);
-    vec2 b = corner + vec2(s * 0.24 * w, -0.1 * w);
-    cheek = mouthSegment(at, a, b, thick * 0.75 * lines);
+    vec2 a = corner;
+    vec2 b = corner + vec2(s * 0.1 * w, 0.3 * w) * lines;
+    float along = clamp(dot(at - a, b - a) / max(dot(b - a, b - a), 1e-8), 0.0, 1.0);
+    cheek = mouthSegment(at, a, b, thick * mix(1.0, 0.7, along));
+    // Blended into the mouth, so there is no gap and no seam where they meet.
+    float k = 0.06 * w;
+    float h = clamp(0.5 + 0.5 * (cheek - d) / k, 0.0, 1.0);
+    d = mix(cheek, d, h) - k * h * (1.0 - h);
   }
   float core = 1.0 - smoothstep(-aa, aa, d);
-  core = max(core, (1.0 - smoothstep(-aa, aa, cheek)) * smoothstep(0.0, 0.4, lines) * 0.85);
-  return vec2(core, exp(-max(min(d, cheek), 0.0) / (0.35 * w)));
+  return vec2(core, exp(-max(d, 0.0) / (0.35 * w)));
 }
 
 vec4 bodyLayer(vec2 p, vec3 headAt, vec3 pivot, float soft, float needles, float px) {
