@@ -50,7 +50,7 @@ export type VisiState = {
   talkingHands: boolean;
   /** Whether the face has a mouth. It opens with the voice and smiles or frowns with the feeling. On at the start. */
   mouth: boolean;
-  /** How the mouth talks: "open" is a line at rest and opens with the sound while talking; "line" never opens. "open" at the start. */
+  /** How the mouth talks: "open" is a line at rest and opens with the sound while talking; "line" never opens with the words (a startled face still shows a small "o"). "open" at the start. */
   mouthStyle: MouthStyle;
 };
 

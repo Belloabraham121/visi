@@ -23,14 +23,15 @@ const smooth = (a: number, b: number, v: number) => {
   return t * t * (3 - 2 * t);
 };
 
-/** How the mouth talks. "open" (the default) is a line at rest and opens with the sound while talking; "line" never opens. */
+/** How the mouth talks. "open" (the default) is a line at rest and opens with the sound while talking; "line" does not open with the words. */
 export const MOUTH_STYLES = ["line", "open"] as const;
 export type MouthStyle = (typeof MOUTH_STYLES)[number];
 
 /**
  * The mouth a feeling makes, with the voice's beat (0 between words, 1 on a loud one).
  * Happy smiles and shows the cheek lines; sad turns the corners down; startled makes an "o"; cross presses it thin.
- * As a "line" it never opens: on each word it stretches a little and its smile or frown deepens, then settles.
+ * As a "line" it does not open with the words: on each word it stretches a little and its smile or frown deepens, then
+ * settles. Only a startled face keeps a small "o".
  * As "open" it is a line at rest (an "o" stays a small "o") and while talking opens as far as the sound is loud, so it follows each syllable.
  */
 export function mouthGoal(feel: Pad, beat: number, style: MouthStyle = "open"): MouthShape {
