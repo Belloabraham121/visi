@@ -571,7 +571,7 @@ function App() {
               }}>Say hi</button>
             </div>
             <label className="lbl">Mouth</label>
-            <Chips items={['line', 'open']} active={state.mouthStyle} onPick={(s) => { visi.mouth(true); visi.mouthStyle(s); setCaption({ title: s === 'line' ? 'Line mouth' : 'Open mouth', text: s === 'line' ? 'A white line. On each word it stretches and smiles, and never opens.' : 'It opens on each word.' }); }} />
+            <Chips items={['open', 'line']} active={state.mouthStyle} onPick={(s) => { visi.mouth(true); visi.mouthStyle(s); setCaption({ title: s === 'line' ? 'Line mouth' : 'Open mouth', text: s === 'line' ? 'A white line that never opens. On each word it stretches and smiles.' : 'A line at rest. Talking, it opens with the sound, syllable by syllable.' }); }} />
             <label className="lbl"><input type="checkbox" checked={state.mouth} onChange={(e) => { visi.mouth(e.target.checked); setCaption({ title: 'Mouth', text: e.target.checked ? 'It smiles or frowns with the feeling and opens with each word.' : 'No mouth: the eyes show the feeling alone.' }); }} /> Show the mouth</label>
             <label className="lbl"><input type="checkbox" checked={state.talkingHands} onChange={(e) => { visi.talkingHands(e.target.checked); setCaption({ title: 'Talking hands', text: e.target.checked ? 'While it speaks with its hands free, they come up and move with the words.' : 'The hands stay down while it speaks.' }); }} /> Talking hands</label>
             <label className="lbl">Hand shape</label>

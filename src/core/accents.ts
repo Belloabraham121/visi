@@ -618,7 +618,7 @@ export type Accents = {
   /** Seconds after firing at which a blink follows the accent in flight. Null for none. */
   blink: number | null;
   /** The voice: how loud it is asked to be, or null for a voice with no words, how many times its full size it is shown at, and the springs that follow the loudness times that size. */
-  voice: { level: number | null; amount: number; clock: number; quiet: number; side: number; phrases: number; avg: number; emph: number; cool: number; quick: Follower; head: Follower; phrase: Follower; tilt: Follower };
+  voice: { level: number | null; amount: number; clock: number; quiet: number; side: number; phrases: number; avg: number; emph: number; cool: number; loud: number; quick: Follower; head: Follower; phrase: Follower; tilt: Follower };
 };
 type Follower = { value: number; speed: number };
 const follower = (): Follower => ({ value: 0, speed: 0 });
@@ -638,7 +638,7 @@ export function newAccents(): Accents {
     swell: { value: 0, speed: 0 },
     ripple: null,
     blink: null,
-    voice: { level: 0, amount: 0, clock: 0, quiet: VOICE.breath, side: -1, phrases: 0, avg: 0, emph: 0, cool: 0, quick: follower(), head: follower(), phrase: follower(), tilt: follower() },
+    voice: { level: 0, amount: 0, clock: 0, quiet: VOICE.breath, side: -1, phrases: 0, avg: 0, emph: 0, cool: 0, loud: 0, quick: follower(), head: follower(), phrase: follower(), tilt: follower() },
   };
 }
 
@@ -865,9 +865,9 @@ export function voicing(state: Accents, level: number | null, amount: number) {
  * as much as 1 on a word much louder than the voice has been lately, and fades.
  */
 export function voiceNow(state: Accents) {
-  const { amount, quick, phrase, phrases, emph } = state.voice;
+  const { amount, quick, phrase, phrases, emph, loud } = state.voice;
   const per = amount > 1e-6 ? 1 / amount : 0;
-  return { beat: Math.min(1, Math.max(0, quick.value * per)), phrase: Math.min(1, Math.max(0, phrase.value * per)), phrases, emphasis: amount > 1e-6 ? emph : 0 };
+  return { beat: Math.min(1, Math.max(0, quick.value * per)), phrase: Math.min(1, Math.max(0, phrase.value * per)), phrases, emphasis: amount > 1e-6 ? emph : 0, level: amount > 1e-6 ? Math.min(1, Math.max(0, loud)) : 0 };
 }
 
 /** How loud a voice with no words is, `clock` seconds in: a bump for each syllable, in phrases with a breath between. */
@@ -954,6 +954,7 @@ export function accenting(state: Accents, dt: number) {
     const voice = state.voice;
     voice.clock += step;
     const loud = voice.level === null ? babble(voice.clock) : voice.level;
+    voice.loud = loud;
     if (loud > 0) {
       if (voice.quiet >= VOICE.breath) {
         voice.side = -voice.side;

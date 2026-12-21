@@ -48,7 +48,7 @@ export type VisiState = {
   talkingHands: boolean;
   /** Whether the face has a mouth. It opens with the voice and smiles or frowns with the feeling. On at the start. */
   mouth: boolean;
-  /** How the mouth talks: "line" stays a white line that stretches and smiles with each word, "open" opens with each word. "line" at the start. */
+  /** How the mouth talks: "open" is a line at rest and opens with the sound while talking; "line" never opens. "open" at the start. */
   mouthStyle: MouthStyle;
 };
 
@@ -329,7 +329,7 @@ export function createVisi<Name extends string = never>(options: VisiOptions<Nam
     routine: null,
     talkingHands: true,
     mouth: true,
-    mouthStyle: "line",
+    mouthStyle: "open",
   };
   const listeners = new Set<() => void>();
   let returning: ReturnType<typeof setTimeout> | null = null;

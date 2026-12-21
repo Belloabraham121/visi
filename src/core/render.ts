@@ -399,11 +399,13 @@ export function mount(canvas: HTMLCanvasElement, visi: { readonly state: VisiSta
     {
       const talkingNow = speaking && whole;
       const v = voiceNow(accents);
-      const goal = mouthGoal(point, talkingNow ? (still ? 0.5 : v.beat) : 0, state.mouthStyle);
+      // The sound just now, with its quiet floor taken off, so the mouth shuts between syllables and opens on each one.
+      const sound = Math.min(1, Math.max(0, (v.level - 0.14) / 0.7));
+      const goal = mouthGoal(point, talkingNow ? (still ? 0.5 : state.mouthStyle === "open" ? sound : v.beat) : 0, state.mouthStyle);
       if (still) Object.assign(mouthNow, goal);
       else {
         // It opens and shuts quickly with the words; its shape changes more slowly with the feeling.
-        const quick = 1 - Math.exp(-22 * dt);
+        const quick = 1 - Math.exp(-30 * dt);
         const slow = 1 - Math.exp(-6 * dt);
         mouthNow.open += (goal.open - mouthNow.open) * quick;
         mouthNow.stretch += (goal.stretch - mouthNow.stretch) * quick;

@@ -23,7 +23,7 @@ const smooth = (a: number, b: number, v: number) => {
   return t * t * (3 - 2 * t);
 };
 
-/** How the mouth talks. "line" stays a white line, "open" opens with the words. */
+/** How the mouth talks. "open" (the default) is a line at rest and opens with the sound while talking; "line" never opens. */
 export const MOUTH_STYLES = ["line", "open"] as const;
 export type MouthStyle = (typeof MOUTH_STYLES)[number];
 
@@ -31,9 +31,9 @@ export type MouthStyle = (typeof MOUTH_STYLES)[number];
  * The mouth a feeling makes, with the voice's beat (0 between words, 1 on a loud one).
  * Happy smiles and shows the cheek lines; sad turns the corners down; startled makes an "o"; cross presses it thin.
  * As a "line" it never opens: on each word it stretches a little and its smile or frown deepens, then settles.
- * As "open" it opens on each word.
+ * As "open" it is a line at rest (an "o" stays a small "o") and while talking opens as far as the sound is loud, so it follows each syllable.
  */
-export function mouthGoal(feel: Pad, beat: number, style: MouthStyle = "line"): MouthShape {
+export function mouthGoal(feel: Pad, beat: number, style: MouthStyle = "open"): MouthShape {
   const open = openGoal(feel, beat);
   if (style === "open") return open;
   const b = clamp01(beat);
@@ -50,8 +50,10 @@ function openGoal(feel: Pad, beat: number): MouthShape {
   const round = clamp01((arousal - 0.35) * 1.6) * clamp01(-dominance * 1.3) * (pleasure > 0.5 ? 0.55 : 1);
   const press = clamp01(-pleasure) * clamp01(arousal + 0.2) * clamp01(dominance + 0.6);
   const lines = smooth(0.35, 0.85, curve) * (1 - round);
-  // At rest a happy, lively face grins a little open, and a surprised one stays open.
-  const rest = 0.45 * clamp01(pleasure) * clamp01(arousal) + 0.6 * round;
-  const open = clamp01(rest + clamp01(beat) * (0.75 - 0.35 * press));
+  // At rest the mouth is shut, a line; only a surprised "o" stays a little open.
+  // Talking, it opens with the sound: a loud syllable wide, a soft one a little, a pressed mouth less.
+  const rest = 0.45 * round;
+  const b = clamp01(beat);
+  const open = clamp01(rest + Math.pow(b, 0.75) * (1.0 - 0.45 * press));
   return { open, curve, round, lines, press, stretch: 0 };
 }

@@ -152,7 +152,9 @@ check("routine() refuses an empty list", /at least one dance/.test(thrown(() => 
   check("a startled mouth is an o", mouthGoal(P.startled, 0).round > 0.9);
   check("a cross mouth is pressed", mouthGoal(P.angry, 0).press > 0.7);
   check("an open mouth opens on a loud word", mouthGoal(P.neutral, 1, "open").open > mouthGoal(P.neutral, 0, "open").open + 0.5);
-  check("a line mouth stays shut and smiles on a word", mouthGoal(P.neutral, 1).open === 0 && mouthGoal(P.neutral, 1).curve > mouthGoal(P.neutral, 0).curve + 0.2 && mouthGoal(P.neutral, 1).stretch > 0.9);
+  check("a line mouth stays shut and smiles on a word", mouthGoal(P.neutral, 1, "line").open === 0 && mouthGoal(P.neutral, 1, "line").curve > mouthGoal(P.neutral, 0, "line").curve + 0.2);
+  check("at rest the mouth is a shut line, even happy", mouthGoal(P.delighted, 0).open === 0 && mouthGoal(P.neutral, 0).open === 0);
+  check("talking, the mouth opens as far as the sound is loud", mouthGoal(P.neutral, 0.2).open < mouthGoal(P.neutral, 0.9).open && mouthGoal(P.neutral, 0.9).open > 0.8);
   check("a feeling cannot take another feeling's point", /already sits at that point/.test(thrown(() => defineFeeling("copy-of-neutral", {}, { pleasure: 0, arousal: 0, dominance: 0 })) ?? ""));
 }
 
