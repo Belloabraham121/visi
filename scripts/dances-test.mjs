@@ -178,6 +178,22 @@ check("routine() refuses an empty list", /at least one dance/.test(thrown(() => 
   w0.load({ dance: "groove" });
   await new Promise((resolve) => setTimeout(resolve, 900));
   check("loading a dance calls off the ball booked for working", w0.state.form === "figure");
+  // The booked ball's time carries to another store; a called-off one stays off.
+  const g1 = createVisi({ figure: "visitor" });
+  g1.work();
+  const due = g1.ballDue();
+  const g2 = createVisi({ figure: "visitor" });
+  g2.load({ activity: "working", form: "figure", ballDue: due });
+  check("a booked ball's time carries over", typeof due === "number" && g2.ballDue() === due);
+  await new Promise((resolve) => setTimeout(resolve, 800));
+  check("the carried ball comes at its time", g2.state.form === "ball");
+  const g3 = createVisi({ figure: "visitor" });
+  g3.work();
+  g3.dance("groove");
+  const g4 = createVisi({ figure: "visitor" });
+  g4.load({ activity: "working", form: "figure", dance: "groove", ballDue: g3.ballDue() });
+  await new Promise((resolve) => setTimeout(resolve, 800));
+  check("a ball called off by a dance stays off in another store", g3.ballDue() === null && g4.state.form === "figure");
   const quick = expressTool(createVisi({ figure: "visitor" }));
   check("the tool says quick signs drop by themselves", quick.schema.properties.hands.description.includes("drop by themselves"));
   const { mouthGoal } = await import(new URL("mouth.ts", dir));

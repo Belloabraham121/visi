@@ -225,18 +225,17 @@ function App() {
   const prev = useRef(null);
   // True while a live call or a Say hi owns what it is doing. Both end when the store is replaced.
   const owned = useRef(false);
-  // True when the form was picked by hand since the last activity.
-  const formByHand = useRef(false);
   const visi = useMemo(() => {
     const v = createVisi({ head: tune.head, body: tune.body, followPointer: false, ...(colours ? { colours } : {}) });
     if (prev.current && prev.current.figure === figure) {
       const s = prev.current.visi.state;
-      // A call or greeting ends with the old store, so the new one rests instead of talking for ever.
-      const activity = owned.current ? 'idle' : s.activity;
-      // Working that has not folded into the ball yet is left to fold in the new store. A form chosen by hand is kept.
-      const form = activity === 'working' && s.form === 'figure' && !formByHand.current ? undefined : s.form;
+      // A call or greeting ends with the old store, so talking it owned becomes rest. An activity picked by hand stays.
+      const talking = ['speaking', 'listening', 'thinking'].includes(s.activity);
+      const activity = owned.current && talking ? 'idle' : s.activity;
+      // A ball booked for working keeps its time; one called off (by a dance, or Figure picked by hand) stays off.
+      const ballDue = prev.current.visi.ballDue();
       // Everything it was doing carries over: its hands, its ball, its dance.
-      v.load({ activity, form, spikiness: s.spikiness, hands: s.hands, pointAt: s.pointAt, handShape: s.handShape, ball: s.ball, dance: s.dance, routine: s.routine, talkingHands: s.talkingHands, mouth: s.mouth, mouthStyle: s.mouthStyle, handsUntil: s.handsUntil });
+      v.load({ activity, form: s.form, ballDue, spikiness: s.spikiness, hands: s.hands, pointAt: s.pointAt, handShape: s.handShape, ball: s.ball, dance: s.dance, routine: s.routine, talkingHands: s.talkingHands, mouth: s.mouth, mouthStyle: s.mouthStyle, handsUntil: s.handsUntil });
     }
     return v;
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -295,6 +294,9 @@ function App() {
     owned.current = true;
     const start = { cancelled: false, ended: false };
     starting.current = start;
+    // The store this call belongs to. A call on a store that has since been replaced no longer owns anything.
+    const store = visi;
+    const current = () => prev.current?.visi === store;
     let call = null;
     try {
       call = await talkLive(visi, (event) => {
@@ -303,8 +305,10 @@ function App() {
         if (event.kind === 'ended') {
           start.ended = true;
           if (call && live.current === call) live.current = null;
-          owned.current = false;
-          setLiveOn(false);
+          if (current()) {
+            owned.current = false;
+            setLiveOn(false);
+          }
         }
       }, liveSettings);
       if (start.ended) return;
@@ -312,10 +316,12 @@ function App() {
       if (start.cancelled) call.stop();
     } catch (error) {
       hear({ kind: 'error', text: error.message });
-      owned.current = false;
-      setLiveOn(false);
+      if (current()) {
+        owned.current = false;
+        setLiveOn(false);
+      }
     } finally {
-      starting.current = null;
+      if (starting.current === start) starting.current = null;
     }
   };
   // A new store (another character, or new colours) ends the call.
@@ -323,6 +329,9 @@ function App() {
     if (live.current || starting.current) setCaption({ title: 'Call ended', text: 'A new character or new colours ends the live call. Press Talk live again.' });
     hangUp();
     live.current = null;
+    // The call is over for the new store: it no longer holds the controls or the activity.
+    starting.current = null;
+    owned.current = false;
     setLiveOn(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visi]);
@@ -394,7 +403,6 @@ function App() {
   };
   const doActivity = (a) => {
     endGreeting();
-    formByHand.current = false;
     a.run(visi);
     setCaption({ title: a.label, text: a.says });
   };
@@ -411,7 +419,6 @@ function App() {
     setCaption({ title: pretty(g), text: `${GESTURES[g] ?? 'Made in the studio.'} It plays while it talks.` });
   };
   const doForm = (f) => {
-    formByHand.current = true;
     visi.form(f);
     setCaption({ title: f === 'ball' ? 'Ball' : 'Figure', text: f === 'ball' ? 'It folds into a glowing ball.' : 'It stands as a full figure.' });
   };

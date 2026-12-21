@@ -146,6 +146,8 @@ export type VisiStore<Name extends string = never> = {
    * Throws for an unknown kind or a wrong setting.
    */
   accent: (kind?: AccentName, settings?: AccentSettings) => void;
+  /** When the ball booked for working is due, in milliseconds since 1970, or null when none is booked. Pass it to load() as ballDue to keep it in another store. */
+  ballDue: () => number | null;
   /**
    * Says how loud the voice is just now, from 0 to 1. The app measures it and calls this as the sound plays. The figure moves with it on every word while speaking.
    * Null hands the voice back to the figure, which moves to a rhythm of its own while speaking. Every change of activity does the same.
@@ -230,6 +232,7 @@ type Loadable = Omit<Preset, "feeling"> & {
   handsUntil?: number | null;
   pointAt?: Vec | null;
   handShape?: HandShapeName;
+  ballDue?: number | null;
   ball?: Partial<BallLook>;
   dance?: DanceName | null;
   routine?: Routine | null;
@@ -237,7 +240,7 @@ type Loadable = Omit<Preset, "feeling"> & {
   mouth?: boolean;
   mouthStyle?: MouthStyle;
 };
-const PARTS = ["feeling", "hold", "activity", "spikiness", "figure", "head", "body", "restingMood", "form", "hands", "pointAt", "handShape", "ball", "dance", "routine", "talkingHands", "mouth", "mouthStyle", "handsUntil"];
+const PARTS = ["feeling", "hold", "activity", "spikiness", "figure", "head", "body", "restingMood", "form", "hands", "pointAt", "handShape", "ball", "dance", "routine", "talkingHands", "mouth", "mouthStyle", "handsUntil", "ballDue"];
 
 /** Throws when a preset or a state cannot be loaded. `where` names it in the error. A head or a body given alone is checked against the other part when it is loaded. */
 function check(asked: unknown, where: string): asserts asked is Loadable {
@@ -272,6 +275,7 @@ function check(asked: unknown, where: string): asserts asked is Loadable {
   if (given.handsUntil !== undefined && given.handsUntil !== null && !(typeof given.handsUntil === "number" && Number.isFinite(given.handsUntil))) throw wrong("handsUntil must be a time in milliseconds or null");
   if (hands !== undefined && !(POSE_NAMES as readonly unknown[]).includes(hands)) throw wrong(`no hand pose named ${shown(hands)}`);
   if (pointAt !== undefined && pointAt !== null) {
+  if (given.ballDue !== undefined && given.ballDue !== null && !(typeof given.ballDue === "number" && Number.isFinite(given.ballDue))) throw wrong("ballDue must be a time in milliseconds or null");
     const at = pointAt as Record<string, unknown>;
     if (typeof at !== "object" || !Number.isFinite(at.x) || !Number.isFinite(at.y)) throw wrong("pointAt must be { x, y } or null");
   }
@@ -369,19 +373,31 @@ export function createVisi<Name extends string = never>(options: VisiOptions<Nam
     for (const listener of listeners) listener();
   };
   let gathering: ReturnType<typeof setTimeout> | null = null;
-  /** The change that sets an activity. It books the ball for working, and leaving working brings the figure back. */
-  const acting = (activity: Activity): Partial<VisiState> => {
+  // When the booked ball is due, in milliseconds since 1970, or null when none is booked.
+  let gatherDue: number | null = null;
+  /** Calls off a booked ball. */
+  const cancelGather = () => {
     if (gathering) clearTimeout(gathering);
     gathering = null;
+    gatherDue = null;
+  };
+  /** Books the ball for a time. */
+  const bookGather = (due: number) => {
+    cancelGather();
+    gatherDue = due;
+    gathering = setTimeout(() => {
+      gathering = null;
+      gatherDue = null;
+      change({ form: "ball" });
+    }, Math.max(0, due - Date.now()));
+  };
+  /** The change that sets an activity. It books the ball for working, and leaving working brings the figure back. */
+  const acting = (activity: Activity): Partial<VisiState> => {
+    cancelGather();
     if (!balls) return { activity };
     if (activity === "working") {
       // The ball comes after a wait. A quick tool call would begin the melt and reverse it.
-      if (state.form !== "ball") {
-        gathering = setTimeout(() => {
-          gathering = null;
-          change({ form: "ball" });
-        }, WORK_WAIT * 1000);
-      }
+      if (state.form !== "ball") bookGather(Date.now() + WORK_WAIT * 1000);
       return { activity };
     }
     return { activity, form: state.activity === "working" ? "figure" : state.form };
@@ -446,10 +462,7 @@ export function createVisi<Name extends string = never>(options: VisiOptions<Nam
       if (name !== null && !(DANCE_NAMES as readonly unknown[]).includes(name)) throw new Error(`visi: no dance named ${shown(name)}. The dances are ${DANCE_NAMES.join(", ")}`);
       // Dancing needs the figure: a ball comes back out, and a ball booked for working is called off.
       const out = name !== null && (state.form === "ball" || gathering !== null);
-      if (name !== null && gathering) {
-        clearTimeout(gathering);
-        gathering = null;
-      }
+      if (name !== null) cancelGather();
       if (name !== state.dance || state.routine !== null || out) change({ dance: name, routine: null, ...(out ? { form: "figure" as const } : {}) });
     },
     talkingHands(on) {
@@ -477,10 +490,7 @@ export function createVisi<Name extends string = never>(options: VisiOptions<Nam
         checkRoutine(routine);
         steps = routine.map((s) => ({ dance: s.dance, beats: s.beats }));
       }
-      if (gathering) {
-        clearTimeout(gathering);
-        gathering = null;
-      }
+      cancelGather();
       change({ routine: steps, dance: null, form: "figure" });
     },
     setBall(look) {
@@ -532,8 +542,7 @@ export function createVisi<Name extends string = never>(options: VisiOptions<Nam
       live.voice = level === null ? null : unit(level);
     },
     form(form) {
-      if (gathering) clearTimeout(gathering);
-      gathering = null;
+      cancelGather();
       change({ form });
     },
     character(character) {
@@ -543,6 +552,7 @@ export function createVisi<Name extends string = never>(options: VisiOptions<Nam
     setSpikiness(spikiness) {
       change({ spikiness: unit(spikiness) });
     },
+    ballDue: () => gatherDue,
     load(preset) {
       let asked: Loadable;
       if (typeof preset === "string") {
@@ -564,8 +574,7 @@ export function createVisi<Name extends string = never>(options: VisiOptions<Nam
       }
       if (asked.form !== undefined) {
         // A form given is set as it is, as `form()` sets it, and no ball is booked.
-        if (gathering) clearTimeout(gathering);
-        gathering = null;
+        cancelGather();
         next.form = asked.form;
         if (asked.activity !== undefined) next.activity = asked.activity;
       } else if (asked.activity !== undefined && asked.activity !== state.activity) Object.assign(next, acting(asked.activity));
@@ -593,9 +602,13 @@ export function createVisi<Name extends string = never>(options: VisiOptions<Nam
       if (next.routine) next.dance = null;
       else if (asked.dance && asked.routine === undefined) next.routine = null;
       // Dancing needs the figure, so a ball booked for working is called off, as dance() and routine() do.
-      if ((asked.dance || asked.routine) && gathering) {
-        clearTimeout(gathering);
-        gathering = null;
+      if (asked.dance || asked.routine) cancelGather();
+      // A ball booked in a saved store: booked again for the same time, or left unbooked when it was null.
+      if (asked.ballDue !== undefined) {
+        cancelGather();
+        const working = (next.activity ?? state.activity) === "working";
+        const figure = (next.form ?? state.form) === "figure";
+        if (balls && typeof asked.ballDue === "number" && working && figure) bookGather(asked.ballDue);
       }
       change(next);
     },
