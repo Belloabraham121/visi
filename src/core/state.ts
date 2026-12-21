@@ -1,4 +1,4 @@
-// A visi: its state as one plain JSON object, and the calls that change it.
+// A incantly: its state as one plain JSON object, and the calls that change it.
 // Three channels. The resting mood holds. A feeling plays over it and can
 // return to it. Activity is what it is doing, apart from how it feels.
 // An accent, the voice's loudness and the length of a change of feeling are
@@ -20,8 +20,8 @@ import { DANCE_NAMES, ROUTINES, checkRoutine, type DanceName, type Routine, type
 
 export type Form = "figure" | "ball";
 
-/** Everything about a visi, as JSON. It can cross a websocket or sit in a database. */
-export type VisiState = {
+/** Everything about a incantly, as JSON. It can cross a websocket or sit in a database. */
+export type IncantlyState = {
   head: HeadName;
   body: BodyName;
   /** The feeling it rests in and returns to after a held feeling. */
@@ -69,7 +69,7 @@ export type Preset = {
 };
 
 /** A figure, a head and a body, or a figure with `head` or `body` replacing that part of it. `Name` is the names of its presets. */
-export type VisiOptions<Name extends string = never> = Character & {
+export type IncantlyOptions<Name extends string = never> = Character & {
   /** The feeling it rests in and returns to after a held feeling: a name or a point. Neutral when left out. */
   restingMood?: FeelingName | Pad;
   /** Working gathers the figure into the ball, once it has gone on for a moment. On when left out. */
@@ -80,13 +80,13 @@ export type VisiOptions<Name extends string = never> = Character & {
   followPointer?: boolean;
   /** Changes to the feelings' colours. A feeling's own colours come first, then the turn, then the tint. */
   colours?: Colours;
-  /** Presets by name, for `load`. Each is checked when the visi is made. */
+  /** Presets by name, for `load`. Each is checked when the incantly is made. */
   presets?: Record<Name, Preset>;
 };
 
-export type VisiStore<Name extends string = never> = {
+export type IncantlyStore<Name extends string = never> = {
   /** The state as it is now. A new object after every change. */
-  readonly state: VisiState;
+  readonly state: IncantlyState;
   /** Calls `listener` after every change. Returns the call that stops it. */
   subscribe: (listener: () => void) => () => void;
   /**
@@ -140,7 +140,7 @@ export type VisiStore<Name extends string = never> = {
   /** Sets how the mouth talks: "line" or "open". */
   mouthStyle: (style: MouthStyle) => void;
   /**
-   * While speaking, ask for any accent or leave out the kind to let Visi pick.
+   * While speaking, ask for any accent or leave out the kind to let Incantly pick.
    * While listening, ask for `soft-nod`, `tilt`, `shake` or `glance` by name.
    * Accents only show on the figure. Changing activity cancels pending accents.
    * Throws for an unknown kind or a wrong setting.
@@ -161,7 +161,7 @@ export type VisiStore<Name extends string = never> = {
   /** Changes how tall the spikes stand, 0 to 1. */
   setSpikiness: (spikiness: number) => void;
   /** Makes a set of changes as one change: a preset's name, an object of the same shape, or a whole state read from `state`. Throws for an unknown name or a wrong part. */
-  load: (preset: Name | Preset | VisiState) => void;
+  load: (preset: Name | Preset | IncantlyState) => void;
 };
 
 /** What a call to `accent` may set for that one accent. `size` and `speed` multiply the accent's own, on top of the feeling's. At speed 2 it lasts half as long. `side` is the way a sideways move goes, from the viewer. Left out, each one goes the other way from the last. */
@@ -184,7 +184,7 @@ const LEAD_MOST = 2;
 const SETTINGS = ["size", "speed", "side", "lead"];
 
 /**
- * What the render loop reads about a visi that is not in its state. `live` is what lasts one move or changes many times
+ * What the render loop reads about a incantly that is not in its state. `live` is what lasts one move or changes many times
  * a second: the voice's loudness or null, the seconds the change of feeling under way takes, and who is told of each accent asked for.
  */
 export type Made = {
@@ -201,21 +201,21 @@ export type Made = {
   };
 };
 const MADE = new WeakMap<object, Made>();
-/** How a visi was made. Undefined for a plain object with a state. */
-export const madeOf = (visi: object): Made | undefined => MADE.get(visi);
+/** How a incantly was made. Undefined for a plain object with a state. */
+export const madeOf = (incantly: object): Made | undefined => MADE.get(incantly);
 
 const unit = (value: number) => Math.min(1, Math.max(0, value));
 
 /** The head and body a character asks for. A part left out comes from the figure, then from `now`. Throws when a part is missing, a name is unknown or the pair is not allowed. */
 function pairFor(asked: { figure?: FigureName; head?: HeadName; body?: BodyName }, now?: Pair): Pair {
-  if (asked.figure !== undefined && !(asked.figure in FIGURES)) throw new Error(`visi: no figure named "${asked.figure}"`);
+  if (asked.figure !== undefined && !(asked.figure in FIGURES)) throw new Error(`incantly: no figure named "${asked.figure}"`);
   const named = asked.figure === undefined ? undefined : FIGURES[asked.figure];
   const head = asked.head ?? named?.head ?? now?.head;
   const body = asked.body ?? named?.body ?? now?.body;
-  if (head === undefined || body === undefined) throw new Error("visi: createVisi needs a figure, or a head and a body");
-  if (!(head in HEADS)) throw new Error(`visi: no head named "${head}"`);
-  if (!(body in BODIES)) throw new Error(`visi: no body named "${body}"`);
-  if (!allowed(head, body)) throw new Error(`visi: ${clash(head, body)}`);
+  if (head === undefined || body === undefined) throw new Error("incantly: createIncantly needs a figure, or a head and a body");
+  if (!(head in HEADS)) throw new Error(`incantly: no head named "${head}"`);
+  if (!(body in BODIES)) throw new Error(`incantly: no body named "${body}"`);
+  if (!allowed(head, body)) throw new Error(`incantly: ${clash(head, body)}`);
   return { head, body };
 }
 
@@ -244,8 +244,8 @@ const PARTS = ["feeling", "hold", "activity", "spikiness", "figure", "head", "bo
 
 /** Throws when a preset or a state cannot be loaded. `where` names it in the error. A head or a body given alone is checked against the other part when it is loaded. */
 function check(asked: unknown, where: string): asserts asked is Loadable {
-  if (asked === null || typeof asked !== "object" || Array.isArray(asked)) throw new Error(`visi: ${where} must be an object`);
-  const wrong = (problem: string) => new Error(`visi: in ${where}, ${problem}`);
+  if (asked === null || typeof asked !== "object" || Array.isArray(asked)) throw new Error(`incantly: ${where} must be an object`);
+  const wrong = (problem: string) => new Error(`incantly: in ${where}, ${problem}`);
   const given = asked as Record<string, unknown>;
   for (const part of Object.keys(given)) if (!PARTS.includes(part)) throw wrong(`there is no part named "${part}"`);
   const feeling = (part: string, value: unknown) => {
@@ -292,7 +292,7 @@ function check(asked: unknown, where: string): asserts asked is Loadable {
     try {
       checkRoutine(routine as Routine);
     } catch (error) {
-      throw wrong(`routine: ${(error as Error).message.replace(/^visi: /, "")}`);
+      throw wrong(`routine: ${(error as Error).message.replace(/^incantly: /, "")}`);
     }
   }
   if (talkingHands !== undefined && typeof talkingHands !== "boolean") throw wrong("talkingHands must be true or false");
@@ -308,20 +308,20 @@ function restingFor(mood: FeelingName | Pad | undefined): Pad {
   return padFor(mood ?? "neutral");
 }
 
-export function createVisi<Name extends string = never>(options: VisiOptions<Name>): VisiStore<Name> {
+export function createIncantly<Name extends string = never>(options: IncantlyOptions<Name>): IncantlyStore<Name> {
   // A call from plain JavaScript can leave the options out.
   const pair = pairFor(options ?? {});
   const balls = options.ballWhileWorking ?? true;
   const feelings = feelingsWith(options.colours);
   const presets: Record<string, Loadable> = {};
   if (options.presets !== undefined) {
-    if (options.presets === null || typeof options.presets !== "object" || Array.isArray(options.presets)) throw new Error("visi: presets must be an object of presets by name");
+    if (options.presets === null || typeof options.presets !== "object" || Array.isArray(options.presets)) throw new Error("incantly: presets must be an object of presets by name");
     for (const [name, preset] of Object.entries(options.presets)) {
       check(preset, `preset "${name}"`);
       presets[name] = { ...preset };
     }
   }
-  let state: VisiState = {
+  let state: IncantlyState = {
     head: pair.head,
     body: pair.body,
     restingMood: restingFor(options?.restingMood),
@@ -357,7 +357,7 @@ export function createVisi<Name extends string = never>(options: VisiOptions<Nam
   const live: Made["live"] = { voice: null, over: EASED.over, settleAt: null, turn: 0, asked: new Set() };
 
   /** Makes a change. `over` is the seconds a change of feeling takes from here on. */
-  const change = (next: Partial<VisiState>, over: number = EASED.over, settleMotion = false) => {
+  const change = (next: Partial<IncantlyState>, over: number = EASED.over, settleMotion = false) => {
     // Track even a brief interruption between frames. Each canvas discards the previous turn's accents.
     if (next.activity !== undefined && next.activity !== state.activity) {
       live.voice = null;
@@ -392,7 +392,7 @@ export function createVisi<Name extends string = never>(options: VisiOptions<Nam
     }, Math.max(0, due - Date.now()));
   };
   /** The change that sets an activity. It books the ball for working, and leaving working brings the figure back. */
-  const acting = (activity: Activity): Partial<VisiState> => {
+  const acting = (activity: Activity): Partial<IncantlyState> => {
     cancelGather();
     if (!balls) return { activity };
     if (activity === "working") {
@@ -407,7 +407,7 @@ export function createVisi<Name extends string = never>(options: VisiOptions<Nam
     if (activity !== state.activity) change(acting(activity));
   };
   /** The change that plays a feeling until a time, or for good when `until` is null. It books the return to the resting mood. A null feeling returns at once. */
-  const playing = (feeling: FeelingName | Pad | null, until: number | null): Partial<VisiState> => {
+  const playing = (feeling: FeelingName | Pad | null, until: number | null): Partial<IncantlyState> => {
     if (returning) clearTimeout(returning);
     returning = null;
     if (feeling === null) return { feeling: null };
@@ -420,7 +420,7 @@ export function createVisi<Name extends string = never>(options: VisiOptions<Nam
     return { feeling: { ...padFor(feeling), until } };
   };
 
-  const visi: VisiStore<Name> = {
+  const incantly: IncantlyStore<Name> = {
     get state() {
       return state;
     },
@@ -432,8 +432,8 @@ export function createVisi<Name extends string = never>(options: VisiOptions<Nam
     },
     feel(feeling, held) {
       const { hold, over, settleMotion } = held ?? {};
-      if (over !== undefined && !(typeof over === "number" && Number.isFinite(over))) throw new Error(`visi: in feel(), over is ${shown(over)}. It must be a number of seconds`);
-      if (settleMotion !== undefined && typeof settleMotion !== "boolean") throw new Error("visi: in feel(), settleMotion must be true or false");
+      if (over !== undefined && !(typeof over === "number" && Number.isFinite(over))) throw new Error(`incantly: in feel(), over is ${shown(over)}. It must be a number of seconds`);
+      if (settleMotion !== undefined && typeof settleMotion !== "boolean") throw new Error("incantly: in feel(), settleMotion must be true or false");
       const duration = over === undefined ? EASED.over : Math.min(EASED.most, Math.max(EASED.least, over));
       change(playing(feeling, hold === undefined ? null : Date.now() + hold * 1000), duration, settleMotion);
     },
@@ -451,30 +451,30 @@ export function createVisi<Name extends string = never>(options: VisiOptions<Nam
     encourage: () => act("encouraging"),
     celebrate: () => act("celebrating"),
     hands(pose, options) {
-      if (!(POSE_NAMES as readonly unknown[]).includes(pose)) throw new Error(`visi: no hand pose named ${shown(pose)}. The poses are ${POSE_NAMES.join(", ")}`);
+      if (!(POSE_NAMES as readonly unknown[]).includes(pose)) throw new Error(`incantly: no hand pose named ${shown(pose)}. The poses are ${POSE_NAMES.join(", ")}`);
       const hold = options?.hold;
-      if (hold !== undefined && !(typeof hold === "number" && Number.isFinite(hold) && hold >= 0)) throw new Error(`visi: in hands(), hold is ${shown(hold)}. It must be a number of seconds, 0 or more`);
+      if (hold !== undefined && !(typeof hold === "number" && Number.isFinite(hold) && hold >= 0)) throw new Error(`incantly: in hands(), hold is ${shown(hold)}. It must be a number of seconds, 0 or more`);
       const until = hold !== undefined && pose !== "away" ? Date.now() + hold * 1000 : null;
       lowerAt(until, pose);
       if (pose !== state.hands || state.pointAt !== null || until !== state.handsUntil) change({ hands: pose, pointAt: null, handsUntil: until });
     },
     dance(name) {
-      if (name !== null && !(DANCE_NAMES as readonly unknown[]).includes(name)) throw new Error(`visi: no dance named ${shown(name)}. The dances are ${DANCE_NAMES.join(", ")}`);
+      if (name !== null && !(DANCE_NAMES as readonly unknown[]).includes(name)) throw new Error(`incantly: no dance named ${shown(name)}. The dances are ${DANCE_NAMES.join(", ")}`);
       // Dancing needs the figure: a ball comes back out, and a ball booked for working is called off.
       const out = name !== null && (state.form === "ball" || gathering !== null);
       if (name !== null) cancelGather();
       if (name !== state.dance || state.routine !== null || out) change({ dance: name, routine: null, ...(out ? { form: "figure" as const } : {}) });
     },
     talkingHands(on) {
-      if (typeof on !== "boolean") throw new Error(`visi: talkingHands takes true or false, not ${shown(on)}`);
+      if (typeof on !== "boolean") throw new Error(`incantly: talkingHands takes true or false, not ${shown(on)}`);
       if (on !== state.talkingHands) change({ talkingHands: on });
     },
     mouth(on) {
-      if (typeof on !== "boolean") throw new Error(`visi: mouth takes true or false, not ${shown(on)}`);
+      if (typeof on !== "boolean") throw new Error(`incantly: mouth takes true or false, not ${shown(on)}`);
       if (on !== state.mouth) change({ mouth: on });
     },
     mouthStyle(style) {
-      if (!(MOUTH_STYLES as readonly unknown[]).includes(style)) throw new Error(`visi: no mouth style named ${shown(style)}. The styles are ${MOUTH_STYLES.join(", ")}`);
+      if (!(MOUTH_STYLES as readonly unknown[]).includes(style)) throw new Error(`incantly: no mouth style named ${shown(style)}. The styles are ${MOUTH_STYLES.join(", ")}`);
       if (style !== state.mouthStyle) change({ mouthStyle: style });
     },
     routine(routine) {
@@ -484,7 +484,7 @@ export function createVisi<Name extends string = never>(options: VisiOptions<Nam
       }
       let steps: Routine;
       if (typeof routine === "string") {
-        if (!own(ROUTINES, routine)) throw new Error(`visi: no routine named ${shown(routine)}. The routines are ${Object.keys(ROUTINES).join(", ")}`);
+        if (!own(ROUTINES, routine)) throw new Error(`incantly: no routine named ${shown(routine)}. The routines are ${Object.keys(ROUTINES).join(", ")}`);
         steps = ROUTINES[routine as RoutineName];
       } else {
         checkRoutine(routine);
@@ -495,18 +495,18 @@ export function createVisi<Name extends string = never>(options: VisiOptions<Nam
     },
     setBall(look) {
       const next = { ...state.ball, ...look };
-      if (!(BALL_SHAPE_NAMES as readonly unknown[]).includes(next.shape)) throw new Error(`visi: no ball shape named ${shown(next.shape)}. The shapes are ${BALL_SHAPE_NAMES.join(", ")}`);
-      if (!(BALL_SURFACE_NAMES as readonly unknown[]).includes(next.surface)) throw new Error(`visi: no ball surface named ${shown(next.surface)}. The surfaces are ${BALL_SURFACE_NAMES.join(", ")}`);
-      if (!(BALL_MOTION_NAMES as readonly unknown[]).includes(next.motion)) throw new Error(`visi: no ball motion named ${shown(next.motion)}. The motions are ${BALL_MOTION_NAMES.join(", ")}`);
+      if (!(BALL_SHAPE_NAMES as readonly unknown[]).includes(next.shape)) throw new Error(`incantly: no ball shape named ${shown(next.shape)}. The shapes are ${BALL_SHAPE_NAMES.join(", ")}`);
+      if (!(BALL_SURFACE_NAMES as readonly unknown[]).includes(next.surface)) throw new Error(`incantly: no ball surface named ${shown(next.surface)}. The surfaces are ${BALL_SURFACE_NAMES.join(", ")}`);
+      if (!(BALL_MOTION_NAMES as readonly unknown[]).includes(next.motion)) throw new Error(`incantly: no ball motion named ${shown(next.motion)}. The motions are ${BALL_MOTION_NAMES.join(", ")}`);
       change({ ball: next });
     },
     handShape(shape) {
-      if (!(HAND_SHAPE_NAMES as readonly unknown[]).includes(shape)) throw new Error(`visi: no hand shape named ${shown(shape)}. The shapes are ${HAND_SHAPE_NAMES.join(", ")}`);
+      if (!(HAND_SHAPE_NAMES as readonly unknown[]).includes(shape)) throw new Error(`incantly: no hand shape named ${shown(shape)}. The shapes are ${HAND_SHAPE_NAMES.join(", ")}`);
       if (shape !== state.handShape) change({ handShape: shape });
     },
     point(at) {
       // A bad point changes nothing, not even a pose's timer.
-      if (at !== null && (!at || !Number.isFinite(at.x) || !Number.isFinite(at.y))) throw new Error("visi: point() needs { x, y }, each from -1 to 1, or null");
+      if (at !== null && (!at || !Number.isFinite(at.x) || !Number.isFinite(at.y))) throw new Error("incantly: point() needs { x, y }, each from -1 to 1, or null");
       lowerAt(null, null);
       if (at === null) {
         change({ hands: "away", pointAt: null, handsUntil: null });
@@ -515,12 +515,12 @@ export function createVisi<Name extends string = never>(options: VisiOptions<Nam
       change({ hands: "point", pointAt: { x: Math.max(-1, Math.min(1, at.x)), y: Math.max(-1, Math.min(1, at.y)) }, handsUntil: null });
     },
     doing(activity) {
-      if (!(ACTIVITY_NAMES as readonly unknown[]).includes(activity)) throw new Error(`visi: no activity named ${shown(activity)}. The activities are ${ACTIVITY_NAMES.join(", ")}`);
+      if (!(ACTIVITY_NAMES as readonly unknown[]).includes(activity)) throw new Error(`incantly: no activity named ${shown(activity)}. The activities are ${ACTIVITY_NAMES.join(", ")}`);
       act(activity);
     },
     accent(kind, settings) {
-      if (kind !== undefined && !(ACCENT_NAMES as readonly unknown[]).includes(kind)) throw new Error(`visi: no accent named ${shown(kind)}. The accents are ${ACCENT_NAMES.join(", ")}`);
-      const wrong = (problem: string) => new Error(`visi: in accent(), ${problem}`);
+      if (kind !== undefined && !(ACCENT_NAMES as readonly unknown[]).includes(kind)) throw new Error(`incantly: no accent named ${shown(kind)}. The accents are ${ACCENT_NAMES.join(", ")}`);
+      const wrong = (problem: string) => new Error(`incantly: in accent(), ${problem}`);
       if (settings !== undefined && (settings === null || typeof settings !== "object" || Array.isArray(settings))) throw wrong("the settings must be an object with any of size, speed, side and lead");
       const given = (settings ?? {}) as Record<string, unknown>;
       for (const part of Object.keys(given)) if (!SETTINGS.includes(part)) throw wrong(`there is no setting named "${part}". The settings are size, speed, side and lead`);
@@ -538,7 +538,7 @@ export function createVisi<Name extends string = never>(options: VisiOptions<Nam
       for (const told of live.asked) told(ask);
     },
     voice(level) {
-      if (level !== null && !(typeof level === "number" && Number.isFinite(level))) throw new Error(`visi: voice() was given ${shown(level)}. It takes a number from 0 to 1, or null`);
+      if (level !== null && !(typeof level === "number" && Number.isFinite(level))) throw new Error(`incantly: voice() was given ${shown(level)}. It takes a number from 0 to 1, or null`);
       live.voice = level === null ? null : unit(level);
     },
     form(form) {
@@ -556,14 +556,14 @@ export function createVisi<Name extends string = never>(options: VisiOptions<Nam
     load(preset) {
       let asked: Loadable;
       if (typeof preset === "string") {
-        if (!own(presets, preset)) throw new Error(`visi: no preset named "${preset}"`);
+        if (!own(presets, preset)) throw new Error(`incantly: no preset named "${preset}"`);
         asked = presets[preset];
       } else {
         check(preset, "load()");
         asked = preset;
       }
       // A pair that is not allowed throws here, before anything changes.
-      const next: Partial<VisiState> = pairFor(asked, state);
+      const next: Partial<IncantlyState> = pairFor(asked, state);
       if (asked.restingMood !== undefined) next.restingMood = padFor(asked.restingMood);
       if (asked.spikiness !== undefined) next.spikiness = unit(asked.spikiness);
       if (asked.feeling !== undefined) {
@@ -613,6 +613,6 @@ export function createVisi<Name extends string = never>(options: VisiOptions<Nam
       change(next);
     },
   };
-  MADE.set(visi, { followPointer: options.followPointer ?? true, feelings, colours: options.colours, live });
-  return visi;
+  MADE.set(incantly, { followPointer: options.followPointer ?? true, feelings, colours: options.colours, live });
+  return incantly;
 }

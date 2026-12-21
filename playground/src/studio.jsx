@@ -1,14 +1,14 @@
 import { useState } from 'react';
-import { defineHead, defineFeeling, defineGesture, FEELING_NAMES, HEAD_NAMES } from 'visi-react';
+import { defineHead, defineFeeling, defineGesture, FEELING_NAMES, HEAD_NAMES } from 'incantly-mascot';
 
-// Visi's own heads, read before any saved head is made. A head saved under one of these names would replace it and could stop a character from fitting its body.
+// Incantly's own heads, read before any saved head is made. A head saved under one of these names would replace it and could stop a character from fitting its body.
 const BUILT_IN_HEADS = new Set(HEAD_NAMES);
-import { allowed } from 'visi-core/parts/figure.ts';
-import { isTalking } from 'visi-core/activities.ts';
-import { FEELINGS } from 'visi-core/feelings.ts';
+import { allowed } from 'incantly-core/parts/figure.ts';
+import { isTalking } from 'incantly-core/activities.ts';
+import { FEELINGS } from 'incantly-core/feelings.ts';
 
 // ---------- saved creations ----------
-const LAB_KEY = 'visi-play-lab-v1';
+const LAB_KEY = 'incantly-play-lab-v1';
 export const readLab = () => {
   try {
     return { heads: {}, feelings: {}, gestures: {}, ...JSON.parse(localStorage.getItem(LAB_KEY) ?? '{}') };
@@ -26,7 +26,7 @@ const writeLab = (lab) => {
   }
 };
 
-/** Puts every saved creation back into Visi. Run before any face is made. */
+/** Puts every saved creation back into Incantly. Run before any face is made. */
 export function loadLab() {
   const lab = readLab();
   // A saved item that no longer loads is skipped, so one bad save cannot blank the page.
@@ -40,7 +40,7 @@ export function loadLab() {
     }
   };
   each(lab.heads, (name, shape) => {
-    if (BUILT_IN_HEADS.has(name)) throw new Error(`${name} is one of Visi's own heads`);
+    if (BUILT_IN_HEADS.has(name)) throw new Error(`${name} is one of Incantly's own heads`);
     defineHead(name, shape);
   });
   each(lab.feelings, (name, f) => defineFeeling(name, f.tune, f.at, f.from));
@@ -118,7 +118,7 @@ function Slider({ label, value, min, max, step, onChange }) {
 }
 
 // ---------- the panel ----------
-export function Studio({ visi, tune, setTune, say, onLab, feeling, setFeeling }) {
+export function Studio({ incantly, tune, setTune, say, onLab, feeling, setFeeling }) {
   const [tab, setTab] = useState('head');
   const [lab, setLab] = useState(readLab);
   // Returns whether the browser kept it. Either way it works for now.
@@ -137,7 +137,7 @@ export function Studio({ visi, tune, setTune, say, onLab, feeling, setFeeling })
     const n = slug(name) || 'my-head';
     setShape(next);
     if (BUILT_IN_HEADS.has(n)) {
-      say('Pick another name', `${n} is one of Visi's own heads. Give yours a new name.`);
+      say('Pick another name', `${n} is one of Incantly's own heads. Give yours a new name.`);
       return;
     }
     defineHead(n, next);
@@ -150,7 +150,7 @@ export function Studio({ visi, tune, setTune, say, onLab, feeling, setFeeling })
   const saveHead = () => {
     const n = slug(headName) || 'my-head';
     if (BUILT_IN_HEADS.has(n)) {
-      say('Not saved', `${n} is one of Visi's own heads. Give yours a new name.`);
+      say('Not saved', `${n} is one of Incantly's own heads. Give yours a new name.`);
       return;
     }
     // Made now too, so a renamed or untouched head shows in the list before a reload.
@@ -177,11 +177,11 @@ export function Studio({ visi, tune, setTune, say, onLab, feeling, setFeeling })
     try {
       defineFeeling(name, tuneOf(n, c), a, f);
     } catch (e) {
-      say('Move it a little', e.message.replace(/^visi: /, ''));
+      say('Move it a little', e.message.replace(/^incantly: /, ''));
       return;
     }
     onLab();
-    visi.feel(name, { over: 0.3 });
+    incantly.feel(name, { over: 0.3 });
     setFeeling(name);
     say(`Feeling: ${name}`, 'Drag the sliders. The face changes as you go.');
   };
@@ -200,7 +200,7 @@ export function Studio({ visi, tune, setTune, say, onLab, feeling, setFeeling })
     try {
       defineFeeling(name, tuneOf(nums, cols), at, from);
     } catch (e) {
-      say('Not saved', e.message.replace(/^visi: /, ''));
+      say('Not saved', e.message.replace(/^incantly: /, ''));
       return;
     }
     if (save({ ...lab, feelings: { ...lab.feelings, [name]: { tune: tuneOf(nums, cols), at, from } } })) say('Feeling saved', `${name} is in the Feeling list.`);
@@ -213,8 +213,8 @@ export function Studio({ visi, tune, setTune, say, onLab, feeling, setFeeling })
     const name = slug(gestName) || 'my-gesture';
     defineGesture(name, g);
     onLab();
-    if (!isTalking(visi.state.activity)) visi.speak();
-    visi.accent(name);
+    if (!isTalking(incantly.state.activity)) incantly.speak();
+    incantly.accent(name);
     say(`Gesture: ${name}`, 'Plays while it talks. Change a slider to play it again.');
   };
   const setG = (k, v) => {

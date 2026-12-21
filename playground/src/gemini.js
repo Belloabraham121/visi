@@ -1,8 +1,8 @@
-// Talk live with a Gemini Live model over its WebSocket (BidiGenerateContent), with Visi as the face.
+// Talk live with a Gemini Live model over its WebSocket (BidiGenerateContent), with Incantly as the face.
 // The microphone goes up as 16 kHz PCM; Gemini's voice comes back as 24 kHz PCM and is played here. While it plays,
-// its loudness drives visi.voice(), so the head and the talking hands move with each word. Gemini calls the express
+// its loudness drives incantly.voice(), so the head and the talking hands move with each word. Gemini calls the express
 // tool for its feelings, gestures, hand poses and dances.
-import { expressTool } from 'visi-react';
+import { expressTool } from 'incantly-mascot';
 
 /** The Live models that speak over this WebSocket, for the Settings dropdown. */
 export const LIVE_MODELS = [
@@ -17,7 +17,7 @@ export const LIVE_VOICES = ['Default', 'Zephyr', 'Puck', 'Charon', 'Kore', 'Fenr
 export const LIVE_DEFAULTS = { key: '', model: 'gemini-3.8-live', voice: 'Default' };
 const URL_BASE = 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained';
 
-const PROMPT = `You are Visi, a small glowing character on the user's screen. You talk with the user by voice.
+const PROMPT = `You are Incantly, a small glowing character on the user's screen. You talk with the user by voice.
 Keep replies short and friendly, a sentence or two, like a real conversation.
 You have a body the user can see. Use the express tool to show it: call it at the start of each reply with how you feel,
 and again whenever your feeling changes. Add a gesture when it fits the words. Use "hands" when a pose says it better than words
@@ -67,12 +67,12 @@ const fromBase64 = (data) => {
  * `settings` has the key (or empty, for the one in .env.local), the model's id and a voice name or Default.
  * Returns { stop } to hang up.
  */
-export async function talkLive(visi, onEvent, settings = LIVE_DEFAULTS) {
+export async function talkLive(incantly, onEvent, settings = LIVE_DEFAULTS) {
   const model = settings.model?.trim() || LIVE_DEFAULTS.model;
   const voice = settings.voice && settings.voice !== 'Default' ? settings.voice : null;
   const named = LIVE_MODELS.find((m) => m.id === model)?.label ?? model;
   const say = (kind, text) => onEvent?.({ kind, text });
-  const tool = expressTool(visi);
+  const tool = expressTool(incantly);
   let socket = null;
   let stopped = false;
   let mic = null;
@@ -108,7 +108,7 @@ export async function talkLive(visi, onEvent, settings = LIVE_DEFAULTS) {
     };
     if (!speaking) {
       speaking = true;
-      visi.speak();
+      incantly.speak();
     }
   };
   const silence = () => {
@@ -124,8 +124,8 @@ export async function talkLive(visi, onEvent, settings = LIVE_DEFAULTS) {
   const finishSpeaking = () => {
     speaking = false;
     turnDone = false;
-    visi.voice(null);
-    if (!stopped) visi.listen();
+    incantly.voice(null);
+    if (!stopped) incantly.listen();
   };
 
   // The voice's loudness, every frame, for the head and the talking hands.
@@ -143,22 +143,22 @@ export async function talkLive(visi, onEvent, settings = LIVE_DEFAULTS) {
     let sum = 0;
     for (const s of samples) sum += s * s;
     const level = Math.min(1, Math.sqrt(sum / samples.length) * 5);
-    visi.voice(level);
+    incantly.voice(level);
     energy += (level - energy) * 0.02;
     swing += (Math.abs(level - lastLevel) - swing) * 0.02;
     lastLevel = level;
     const now = performance.now();
     if (now - lastFeltAt > 3000 && now - lastToneAt > 1000) {
       lastToneAt = now;
-      const held = visi.state.feeling;
-      const feel = held ?? visi.state.restingMood;
+      const held = incantly.state.feeling;
+      const feel = held ?? incantly.state.restingMood;
       const arousal = Math.max(-0.4, Math.min(0.9, -0.4 + energy * 1.6 + swing * 6));
       // The nudge keeps the feeling's own time: a held feeling keeps the rest of its hold, one kept for good stays,
       // and a nudge from the resting mood lasts a few seconds, so the resting mood is never replaced.
       const left = held === null ? 3 : held.until === null ? null : (held.until - Date.now()) / 1000;
       if ((left === null || left > 0.3) && Math.abs(arousal - feel.arousal) > 0.15) {
         const pad = { pleasure: feel.pleasure, arousal: feel.arousal + (arousal - feel.arousal) * 0.5, dominance: feel.dominance };
-        visi.feel(pad, left === null ? { over: 0.8 } : { over: 0.8, hold: left });
+        incantly.feel(pad, left === null ? { over: 0.8 } : { over: 0.8, hold: left });
       }
     }
   };
@@ -180,7 +180,7 @@ export async function talkLive(visi, onEvent, settings = LIVE_DEFAULTS) {
     if (!sign) return;
     lastSignAt = now;
     try {
-      visi.hands(sign.pose, { hold: 2.2 });
+      incantly.hands(sign.pose, { hold: 2.2 });
     } catch {}
   };
   const marks = (text) => {
@@ -191,7 +191,7 @@ export async function talkLive(visi, onEvent, settings = LIVE_DEFAULTS) {
     if (!kind) return;
     lastMarkAt = now;
     try {
-      visi.accent(kind);
+      incantly.accent(kind);
     } catch {}
   };
   raf = requestAnimationFrame(measure);
@@ -200,8 +200,8 @@ export async function talkLive(visi, onEvent, settings = LIVE_DEFAULTS) {
     const raw = typeof event.data === 'string' ? event.data : await event.data.text();
     const msg = JSON.parse(raw);
     if (msg.setupComplete) {
-      say('status', 'Connected. Visi says hello first, then it is your turn.');
-      visi.listen();
+      say('status', 'Connected. Incantly says hello first, then it is your turn.');
+      incantly.listen();
       // Something to say at once, so the session is not idle and the user hears it work.
       socket.send(JSON.stringify({ realtimeInput: { text: 'The user just opened the call. Greet them in one short sentence and wave.' } }));
       await startMic();
@@ -215,8 +215,8 @@ export async function talkLive(visi, onEvent, settings = LIVE_DEFAULTS) {
         silence();
         speaking = false;
         turnDone = false;
-        visi.voice(null);
-        visi.listen();
+        incantly.voice(null);
+        incantly.listen();
       }
       for (const part of content.modelTurn?.parts ?? []) {
         if (part.inlineData?.data) play(fromBase64(part.inlineData.data));
@@ -292,8 +292,8 @@ export async function talkLive(visi, onEvent, settings = LIVE_DEFAULTS) {
     micContext?.close();
     speaker.close();
     if (socket && socket.readyState <= WebSocket.OPEN) socket.close(1000, 'Done');
-    visi.voice(null);
-    visi.idle();
+    incantly.voice(null);
+    incantly.idle();
     // The one event that says the call is over: the page can let go of it now.
     say('ended', 'Hung up.');
   };

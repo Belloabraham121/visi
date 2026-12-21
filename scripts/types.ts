@@ -1,8 +1,8 @@
 // Type checks for presets, `load`, `accent`, `voice` and `feel`. `tsc --noEmit` reads this file. Nothing runs it.
 import type { ComponentProps, RefObject } from "react";
-import { createVisi, expressTool, useVisi, Visi, type AccentName, type VisiStore } from "visi-react";
+import { createIncantly, expressTool, useIncantly, Incantly, type AccentName, type IncantlyStore } from "incantly-mascot";
 
-const visi = createVisi({
+const incantly = createIncantly({
   figure: "visitor",
   restingMood: "calm",
   presets: {
@@ -13,22 +13,22 @@ const visi = createVisi({
 });
 
 // A preset's name, an object of the same shape and a whole state all load.
-visi.load("greeting");
-visi.load({ feeling: { pleasure: 0.5, arousal: 0, dominance: 0 }, activity: "listening" });
-visi.load(visi.state);
+incantly.load("greeting");
+incantly.load({ feeling: { pleasure: 0.5, arousal: 0, dominance: 0 }, activity: "listening" });
+incantly.load(incantly.state);
 
 // @ts-expect-error No preset has this name.
-visi.load("farewell");
+incantly.load("farewell");
 // @ts-expect-error A preset has no part with this name.
-visi.load({ mood: "calm" });
+incantly.load({ mood: "calm" });
 
-// A visi made without presets takes an object and no name.
-const plain = createVisi({ figure: "visitor", restingMood: "calm" });
+// A incantly made without presets takes an object and no name.
+const plain = createIncantly({ figure: "visitor", restingMood: "calm" });
 plain.load({ spikiness: 0.2 });
 // @ts-expect-error It has no presets.
 plain.load("greeting");
 
-createVisi({
+createIncantly({
   figure: "visitor",
   restingMood: "calm",
   // @ts-expect-error No feeling has this name.
@@ -36,7 +36,7 @@ createVisi({
 });
 
 // The resting mood can be left out.
-const resting = createVisi({ figure: "flame" });
+const resting = createIncantly({ figure: "flame" });
 
 // An accent by kind, with its settings, or with no kind.
 resting.accent("hard-nod");
@@ -65,22 +65,22 @@ resting.feel({ pleasure: 0.7, arousal: 0.6, dominance: 0.1 }, { settleMotion: fa
 // @ts-expect-error Motion settling is an opt-in flag.
 resting.feel("angry", { settleMotion: 2 });
 // @ts-expect-error The old Tall head is gone.
-createVisi({ head: "tall", body: "slight" });
+createIncantly({ head: "tall", body: "slight" });
 
-// A visi with presets goes wherever a visi goes.
-export const anyVisi: VisiStore = visi;
-export const express = expressTool(visi);
-export const useActivity = () => useVisi(visi).activity;
+// A incantly with presets goes wherever a incantly goes.
+export const anyIncantly: IncantlyStore = incantly;
+export const express = expressTool(incantly);
+export const useActivity = () => useIncantly(incantly).activity;
 
 // Each view can look at a different target.
-type View = ComponentProps<typeof Visi>;
+type View = ComponentProps<typeof Incantly>;
 declare const button: RefObject<HTMLButtonElement | null>;
-const element: View = { visi, target: button, framing: "face" };
-const point: View = { visi, target: { x: -0.5, y: 0 }, framing: "bust" };
-const cleared: View = { visi, target: null };
+const element: View = { incantly, target: button, framing: "face" };
+const point: View = { incantly, target: { x: -0.5, y: 0 }, framing: "bust" };
+const cleared: View = { incantly, target: null };
 // @ts-expect-error Framing is explicit.
-const auto: View = { visi, framing: "auto" };
+const auto: View = { incantly, framing: "auto" };
 // @ts-expect-error The target must be a point or a ref to an element.
-const invalid: View = { visi, target: "#choice" };
+const invalid: View = { incantly, target: "#choice" };
 // @ts-expect-error The old prop was renamed.
-const removed: View = { visi, pose: { x: 0, y: 0 } };
+const removed: View = { incantly, pose: { x: 0, y: 0 } };

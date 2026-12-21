@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useSyncExternalStore, type CSSProperties } from "react";
 import { mount, type MountOptions, type Mounted } from "../core/render.ts";
-import type { VisiState, VisiStore } from "../core/state.ts";
+import type { IncantlyState, IncantlyStore } from "../core/state.ts";
 
 const REDUCED = "(prefers-reduced-motion: reduce)";
 
@@ -13,15 +13,15 @@ function watchMotion(onChange: () => void) {
 }
 
 type Props = Pick<MountOptions, "target" | "framing" | "still" | "look" | "lookAmount" | "lookSize" | "lookInk" | "lookPaper"> & {
-  visi: VisiStore;
+  incantly: IncantlyStore;
   className?: string;
   style?: CSSProperties;
   /** What a screen reader says the canvas is. */
   label?: string;
 };
 
-/** Shows a visi. The canvas fills its box and is clear where the figure is not. */
-export function Visi({ visi, target, framing, still, look, lookAmount, lookSize, lookInk, lookPaper, className, style, label = "A figure with two glowing eyes" }: Props) {
+/** Shows a incantly. The canvas fills its box and is clear where the figure is not. */
+export function Incantly({ incantly, target, framing, still, look, lookAmount, lookSize, lookInk, lookPaper, className, style, label = "A figure with two glowing eyes" }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const mounted = useRef<Mounted | null>(null);
   const reduced = useSyncExternalStore(
@@ -37,7 +37,7 @@ export function Visi({ visi, target, framing, still, look, lookAmount, lookSize,
     const canvas = canvasRef.current;
     if (!canvas) return;
     try {
-      mounted.current = mount(canvas, visi, live.current);
+      mounted.current = mount(canvas, incantly, live.current);
     } catch (error) {
       // No WebGL, or a shader that failed. The canvas stays clear.
       console.error(error);
@@ -47,7 +47,7 @@ export function Visi({ visi, target, framing, still, look, lookAmount, lookSize,
       mounted.current?.destroy();
       mounted.current = null;
     };
-  }, [visi]);
+  }, [incantly]);
 
   useEffect(() => {
     live.current = options;
@@ -57,11 +57,11 @@ export function Visi({ visi, target, framing, still, look, lookAmount, lookSize,
   return <canvas ref={canvasRef} role="img" aria-label={label} className={className} style={{ display: "block", width: "100%", height: "100%", touchAction: "none", ...style }} />;
 }
 
-/** A visi's state, kept up to date. */
-export function useVisi(visi: VisiStore): VisiState {
+/** A incantly's state, kept up to date. */
+export function useIncantly(incantly: IncantlyStore): IncantlyState {
   return useSyncExternalStore(
-    visi.subscribe,
-    () => visi.state,
-    () => visi.state,
+    incantly.subscribe,
+    () => incantly.state,
+    () => incantly.state,
   );
 }

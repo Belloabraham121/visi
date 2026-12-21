@@ -7,7 +7,7 @@ import { FEELING_NAMES, type FeelingName } from "./feelings.ts";
 import { PAD_POINTS, clampPad, nearestFeeling } from "./pad.ts";
 import { POSES, POSE_NAMES, type PoseName } from "./hands.ts";
 import { DANCES, DANCE_NAMES, ROUTINES, ROUTINE_NAMES, type DanceName, type RoutineName } from "./dances.ts";
-import type { VisiStore } from "./state.ts";
+import type { IncantlyStore } from "./state.ts";
 
 /** A name as the model wrote it: the exact name if it is one of `names`, else the name's own spelling ("Thumbs up" is "thumbs-up"). */
 /** Poses that are a quick sign: made for MOMENT_HOLD seconds, then the hands drop by themselves. */
@@ -100,8 +100,8 @@ export type ExpressTool = {
   run: (input: unknown) => string;
 };
 
-/** The `express` tool for one visi. */
-export function expressTool(visi: VisiStore): ExpressTool {
+/** The `express` tool for one incantly. */
+export function expressTool(incantly: IncantlyStore): ExpressTool {
   const landmarks = FEELING_NAMES.map((name) => `${name} (${MEANINGS[name]}) at ${PAD_POINTS[name].pleasure}, ${PAD_POINTS[name].arousal}, ${PAD_POINTS[name].dominance}`).join("; ");
   const needed = `"pleasure", "arousal" and "dominance" must each be a number from -1 to 1.`;
   const gestures = [...ACCENT_NAMES];
@@ -119,16 +119,16 @@ export function expressTool(visi: VisiStore): ExpressTool {
   // Each returns the line it adds to the tool's result.
   const gestureFrom = (gesture: unknown) => {
     if (!gestured(gesture)) {
-      const available = visi.state.activity === "listening" ? LISTENING_ACCENTS : gestures;
+      const available = incantly.state.activity === "listening" ? LISTENING_ACCENTS : gestures;
       return `No gesture was made. "gesture" must be one of ${available.join(", ")}.`;
     }
-    if (visi.state.form !== "figure") return "No gesture was made. The ball cannot gesture.";
-    if (!canAccent(visi.state.activity, gesture)) {
-      const why = visi.state.activity === "listening" ? listening : "Gestures show only while speaking or listening.";
+    if (incantly.state.form !== "figure") return "No gesture was made. The ball cannot gesture.";
+    if (!canAccent(incantly.state.activity, gesture)) {
+      const why = incantly.state.activity === "listening" ? listening : "Gestures show only while speaking or listening.";
       return `No gesture was made. ${why}`;
     }
     try {
-      visi.accent(gesture);
+      incantly.accent(gesture);
     } catch {
       return "No gesture was made.";
     }
@@ -137,16 +137,16 @@ export function expressTool(visi: VisiStore): ExpressTool {
   const danceFrom = (dance: unknown) => {
     try {
       if (dance === "stop") {
-        const was = visi.state.dance !== null || visi.state.routine !== null;
-        visi.dance(null);
+        const was = incantly.state.dance !== null || incantly.state.routine !== null;
+        incantly.dance(null);
         return was ? "Stopped dancing." : "Was not dancing.";
       }
       if ((DANCE_NAMES as unknown[]).includes(dance)) {
-        visi.dance(dance as DanceName);
+        incantly.dance(dance as DanceName);
         return `Dancing ${dance}.`;
       }
       if ((ROUTINE_NAMES as unknown[]).includes(dance)) {
-        visi.routine(dance as RoutineName);
+        incantly.routine(dance as RoutineName);
         return `Dancing the routine ${dance}.`;
       }
     } catch {
@@ -159,14 +159,14 @@ export function expressTool(visi: VisiStore): ExpressTool {
     // A quick sign (a wave, a thumbs-up) is made for a moment and then the hands drop on their own.
     const moment = (MOMENT_POSES as readonly string[]).includes(pose);
     try {
-      visi.hands(pose, moment ? { hold: MOMENT_HOLD } : undefined);
+      incantly.hands(pose, moment ? { hold: MOMENT_HOLD } : undefined);
     } catch {
       return "The hands did not change.";
     }
     // A quick sign drops after a moment, so it is gone by the time a ball or a dance is over.
     const later = (when: string) => (moment ? `${pose} is a quick sign and drops after ${MOMENT_HOLD} seconds, so it will not show ${when}.` : `Set the hands to ${pose}. They show ${when}.`);
-    if (visi.state.form !== "figure") return later("when the figure comes back from the ball");
-    if (visi.state.dance !== null || visi.state.routine !== null) return later("when the dance stops");
+    if (incantly.state.form !== "figure") return later("when the figure comes back from the ball");
+    if (incantly.state.dance !== null || incantly.state.routine !== null) return later("when the dance stops");
     return `Hands: ${pose}.`;
   };
 
@@ -205,7 +205,7 @@ export function expressTool(visi: VisiStore): ExpressTool {
       const asked = typeof fields.hold === "string" ? Number(fields.hold) : fields.hold;
       const hold = typeof asked === "number" && Number.isFinite(asked) ? Math.min(HOLD.most, Math.max(HOLD.least, asked)) : undefined;
       try {
-        visi.feel(feeling, hold === undefined ? undefined : { hold });
+        incantly.feel(feeling, hold === undefined ? undefined : { hold });
       } catch {
         return "No feeling was shown. The face could not be changed.";
       }

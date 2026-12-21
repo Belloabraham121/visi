@@ -534,10 +534,10 @@ export function mixMoves(a: DanceMove, b: DanceMove, t: number): DanceMove {
 
 /** Checks a routine: at least one part, every dance real, every part at least two beats. Throws if not. */
 export function checkRoutine(steps: Routine): void {
-  if (!Array.isArray(steps) || steps.length === 0) throw new Error("visi: a routine needs at least one dance");
+  if (!Array.isArray(steps) || steps.length === 0) throw new Error("incantly: a routine needs at least one dance");
   for (const s of steps) {
-    if (!(DANCE_NAMES as readonly unknown[]).includes(s?.dance)) throw new Error(`visi: no dance named ${JSON.stringify(s?.dance)}. The dances are ${DANCE_NAMES.join(", ")}`);
-    if (!Number.isFinite(s.beats) || s.beats < 2) throw new Error(`visi: each part of a routine lasts at least 2 beats, not ${s.beats}`);
+    if (!(DANCE_NAMES as readonly unknown[]).includes(s?.dance)) throw new Error(`incantly: no dance named ${JSON.stringify(s?.dance)}. The dances are ${DANCE_NAMES.join(", ")}`);
+    if (!Number.isFinite(s.beats) || s.beats < 2) throw new Error(`incantly: each part of a routine lasts at least 2 beats, not ${s.beats}`);
   }
 }
 

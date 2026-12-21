@@ -1,6 +1,6 @@
 // Everything an installing app can import.
-export { Visi, useVisi } from "./visi.tsx";
-export { createVisi, type AccentSettings, type Form, type Preset, type VisiOptions, type VisiState, type VisiStore } from "../core/state.ts";
+export { Incantly, useIncantly } from "./incantly.tsx";
+export { createIncantly, type AccentSettings, type Form, type Preset, type IncantlyOptions, type IncantlyState, type IncantlyStore } from "../core/state.ts";
 export { expressTool, type ExpressTool } from "../core/express.ts";
 export { ACCENT_NAMES, type AccentName } from "../core/accents.ts";
 export { ACTIVITY_NAMES, type Activity } from "../core/activities.ts";

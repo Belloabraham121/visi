@@ -11,7 +11,7 @@
     "isolatedModules": true,
     "jsx": "react-jsx",
     "paths": {
-      "visi-react": ["./src/react/index.ts"]
+      "incantly-mascot": ["./src/react/index.ts"]
     }
   },
   "include": ["src", "scripts"]

@@ -2,8 +2,8 @@ import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
 import { fileURLToPath } from 'node:url';
 
-// The playground runs Visi straight from this repo's source.
-const visi = fileURLToPath(new URL('..', import.meta.url));
+// The playground runs Incantly straight from this repo's source.
+const incantly = fileURLToPath(new URL('..', import.meta.url));
 const here = fileURLToPath(new URL('.', import.meta.url));
 
 // Talk live: the page asks this dev server for a short-lived Gemini token and connects with that, not the key. The key
@@ -43,7 +43,7 @@ function geminiToken(mode) {
         const key = (typeof sent.key === 'string' && sent.key.trim()) || envKey;
         if (!key) {
           res.statusCode = 503;
-          return res.end(JSON.stringify({ error: 'No Gemini key. Add one in Settings, or put GEMINI_API_KEY=... in visi/playground/.env.local and restart the playground.' }));
+          return res.end(JSON.stringify({ error: 'No Gemini key. Add one in Settings, or put GEMINI_API_KEY=... in incantly/playground/.env.local and restart the playground.' }));
         }
         try {
           const now = Date.now();
@@ -70,6 +70,6 @@ function geminiToken(mode) {
 
 export default defineConfig(({ mode }) => ({
   plugins: [react(), geminiToken(mode)],
-  resolve: { alias: { 'visi-react': `${visi}src/react/index.ts`, 'incantly-mascot': `${visi}src/react/index.ts`, 'visi-core': `${visi}src/core` }, dedupe: ['react', 'react-dom'] },
-  server: { fs: { allow: [visi] } },
+  resolve: { alias: { 'incantly-mascot': `${incantly}src/react/index.ts`, 'incantly-mascot': `${incantly}src/react/index.ts`, 'incantly-core': `${incantly}src/core` }, dedupe: ['react', 'react-dom'] },
+  server: { fs: { allow: [incantly] } },
 }));

@@ -1,5 +1,5 @@
 // The colours option: a turn round the colour wheel, a tint, and a developer's
-// own colours for the feelings they name. Worked out once, when a visi is
+// own colours for the feelings they name. Worked out once, when a incantly is
 // made. No React, no DOM.
 import { HEAD_RAMP } from "./data.ts";
 import { FEELINGS, FEELING_NAMES, bodyFrom, turned, type Feeling, type FeelingName } from "./feelings.ts";
@@ -26,7 +26,7 @@ const shown = (value: unknown) => (typeof value === "string" ? `"${value}"` : St
 
 /** A hex string as a colour. `where` names it in the error. */
 function rgbFrom(hex: unknown, where: string): Rgb {
-  if (typeof hex !== "string" || !HEX.test(hex)) throw new Error(`visi: ${where} is ${shown(hex)}. It must be a hex colour such as "#3b6cff"`);
+  if (typeof hex !== "string" || !HEX.test(hex)) throw new Error(`incantly: ${where} is ${shown(hex)}. It must be a hex colour such as "#3b6cff"`);
   const digits = hex.length === 4 ? [...hex.slice(1)].map((digit) => digit + digit).join("") : hex.slice(1);
   const part = (at: number) => parseInt(digits.slice(at, at + 2), 16) / 255;
   return [part(0), part(2), part(4)];
@@ -43,23 +43,23 @@ function along(list: readonly Rgb[], place: number): Rgb {
 }
 
 /**
- * The feelings a visi shows, with its colours option applied. A feeling's own
+ * The feelings a incantly shows, with its colours option applied. A feeling's own
  * colours come first, then the turn, then the tint. Without the option these
  * are the designed feelings themselves. Throws when the option is wrong.
  */
 export function feelingsWith(colours: Colours | undefined): Record<FeelingName, Feeling> {
   if (colours === undefined) return FEELINGS;
-  if (colours === null || typeof colours !== "object" || Array.isArray(colours)) throw new Error("visi: colours must be an object with any of turn, tint and feelings");
-  for (const part of Object.keys(colours)) if (!PARTS.includes(part)) throw new Error(`visi: colours has no part named "${part}". Its parts are turn, tint and feelings`);
+  if (colours === null || typeof colours !== "object" || Array.isArray(colours)) throw new Error("incantly: colours must be an object with any of turn, tint and feelings");
+  for (const part of Object.keys(colours)) if (!PARTS.includes(part)) throw new Error(`incantly: colours has no part named "${part}". Its parts are turn, tint and feelings`);
   const { turn, tint, feelings } = colours;
-  if (turn !== undefined && !(typeof turn === "number" && Number.isFinite(turn))) throw new Error(`visi: colours.turn is ${shown(turn)}. It must be a number of degrees`);
+  if (turn !== undefined && !(typeof turn === "number" && Number.isFinite(turn))) throw new Error(`incantly: colours.turn is ${shown(turn)}. It must be a number of degrees`);
   const towards = tint === undefined ? null : rgbFrom(tint, "colours.tint");
-  if (feelings !== undefined && (feelings === null || typeof feelings !== "object" || Array.isArray(feelings))) throw new Error("visi: colours.feelings must be an object of feelings, each with a list of hex colours");
+  if (feelings !== undefined && (feelings === null || typeof feelings !== "object" || Array.isArray(feelings))) throw new Error("incantly: colours.feelings must be an object of feelings, each with a list of hex colours");
   const own: Partial<Record<FeelingName, Rgb[]>> = {};
   for (const [name, list] of Object.entries(feelings ?? {})) {
-    if (!(FEELING_NAMES as readonly string[]).includes(name)) throw new Error(`visi: colours.feelings has no feeling named "${name}". The feelings are ${FEELING_NAMES.join(", ")}`);
-    if (!Array.isArray(list)) throw new Error(`visi: colours.feelings.${name} is ${shown(list)}. It must be a list of two or more hex colours`);
-    if (list.length < 2) throw new Error(`visi: colours.feelings.${name} has ${list.length === 1 ? "1 colour" : "no colours"}. It needs two or more`);
+    if (!(FEELING_NAMES as readonly string[]).includes(name)) throw new Error(`incantly: colours.feelings has no feeling named "${name}". The feelings are ${FEELING_NAMES.join(", ")}`);
+    if (!Array.isArray(list)) throw new Error(`incantly: colours.feelings.${name} is ${shown(list)}. It must be a list of two or more hex colours`);
+    if (list.length < 2) throw new Error(`incantly: colours.feelings.${name} has ${list.length === 1 ? "1 colour" : "no colours"}. It needs two or more`);
     own[name as FeelingName] = list.map((hex, i) => rgbFrom(hex, `colours.feelings.${name}[${i}]`));
   }
 

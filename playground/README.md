@@ -1,6 +1,6 @@
-# Visi playground
+# Incantly playground
 
-A one-screen demo of Visi from this repo's source: characters and Tune on the left, the face in the middle,
+A one-screen demo of Incantly from this repo's source: characters and Tune on the left, the face in the middle,
 activity, feeling, gesture and art style on the right, and a Studio to make heads, feelings and gestures with sliders.
 
 ```

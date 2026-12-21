@@ -1,4 +1,4 @@
-// The render loop: reads a visi's state every frame, eases the figure and its
+// The render loop: reads a incantly's state every frame, eases the figure and its
 // feeling towards it, lays the accents and the voice on top, and draws one
 // frame with the shader. No React.
 import { accentBlink, accentFeel, accentLayers, accentPause, accentSway, accentTurn, accented, accenting, askAccent, calmAccents, dueAccents, newAccents, newLayers, pickAccent, restAccents, voiceNow, voicing, type AccentAsk, type Waiting } from "./accents.ts";
@@ -30,7 +30,7 @@ import { HEADS, SAMPLES } from "./parts/heads.ts";
 import { blinkNow, blinking, newBlinker, newMind, seenFrom, think, towards, unitPx } from "./attention.ts";
 import { PATCH_COUNT, RAMP_STOPS } from "./shader/colour-glsl.ts";
 import { BLOBS, newSprouts, sprouting, sproutsOut } from "./sprouts.ts";
-import { madeOf, type VisiState } from "./state.ts";
+import { madeOf, type IncantlyState } from "./state.ts";
 import { CAT } from "./temperaments.ts";
 import type { Pad, Size, Vec } from "./types.ts";
 
@@ -43,7 +43,7 @@ export type MountOptions = {
   still?: boolean;
   /** Settings of the look, over the defaults. */
   params?: Partial<Params>;
-  /** An art style to draw the figure in. Left out or "none" is Visi's own. */
+  /** An art style to draw the figure in. Left out or "none" is Incantly's own. */
   look?: LookName;
   /** How much of the art style shows, 0 to 1. Default 1. */
   lookAmount?: number;
@@ -87,19 +87,19 @@ function motionAt(wanted: Feeling, settleAt?: number | null) {
 }
 
 /**
- * Draws a visi on a canvas until `destroy` is called. `visi` is anything with
+ * Draws a incantly on a canvas until `destroy` is called. `incantly` is anything with
  * a readable `state`. Throws when WebGL is missing or the shader fails.
  */
-export function mount(canvas: HTMLCanvasElement, visi: { readonly state: VisiState }, options: MountOptions = {}): Mounted {
+export function mount(canvas: HTMLCanvasElement, incantly: { readonly state: IncantlyState }, options: MountOptions = {}): Mounted {
   const gl = canvas.getContext("webgl", { antialias: false, premultipliedAlpha: true });
-  if (!gl) throw new Error("visi: WebGL is not available");
+  if (!gl) throw new Error("incantly: WebGL is not available");
   const program = createProgram(gl);
-  const made = madeOf(visi);
+  const made = madeOf(incantly);
   const follows = made?.followPointer ?? true;
-  // The feelings this visi shows: the designed ones, or those with its colours option applied.
+  // The feelings this incantly shows: the designed ones, or those with its colours option applied.
   // Made again here, so a feeling defined after the store was made is in it before the first frame.
   let shown = made ? feelingsWith(made.colours) : FEELINGS;
-  if (shown.calm.ramp.length !== RAMP_STOPS * 3 || shown.calm.body.length !== PATCH_COUNT * 3) throw new Error("visi: a feeling's colours do not match the shader");
+  if (shown.calm.ramp.length !== RAMP_STOPS * 3 || shown.calm.body.length !== PATCH_COUNT * 3) throw new Error("incantly: a feeling's colours do not match the shader");
   gl.clearColor(0, 0, 0, 0);
 
   let live = options;
@@ -142,7 +142,7 @@ export function mount(canvas: HTMLCanvasElement, visi: { readonly state: VisiSta
   made?.live.asked.add(onAsked);
 
   // The figure. A change of head or body eases from the figure as drawn to the new one.
-  let pair = { head: visi.state.head, body: visi.state.body };
+  let pair = { head: incantly.state.head, body: incantly.state.body };
   let feelings = feelingsFor(shown, HEADS[pair.head].feelings);
   let figure: Figure = figureFor(pair);
   let from = figure;
@@ -155,8 +155,8 @@ export function mount(canvas: HTMLCanvasElement, visi: { readonly state: VisiSta
   let danceWeight = 0;
   let talkWeight = 0;
   // The mouth as drawn, easing to what the feeling and the voice ask for.
-  const mouthNow = mouthGoal(visi.state.feeling ?? visi.state.restingMood, 0, visi.state.mouthStyle);
-  let mouthShow = visi.state.mouth ? 1 : 0;
+  const mouthNow = mouthGoal(incantly.state.feeling ?? incantly.state.restingMood, 0, incantly.state.mouthStyle);
+  let mouthShow = incantly.state.mouth ? 1 : 0;
   let lastDance: DanceName | null = null;
   let lastRoutine: Routine | null = null;
   let routineFrom = 0;
@@ -168,10 +168,10 @@ export function mount(canvas: HTMLCanvasElement, visi: { readonly state: VisiSta
   program.table("uOutline", 0, ranges.width, ranges.height, ranges.bytes);
 
   // What it feels just now, part of the way between feelings while it changes.
-  let point: Pad = visi.state.feeling ?? visi.state.restingMood;
+  let point: Pad = incantly.state.feeling ?? incantly.state.restingMood;
   const wanted = feelingAt(point, copyFeeling(FEELINGS.calm), feelings);
   const base = copyFeeling(motionAt(wanted, made?.live.settleAt));
-  const activity = { ...ACTIVITY_VALUES[visi.state.activity] };
+  const activity = { ...ACTIVITY_VALUES[incantly.state.activity] };
   const feel = copyFeeling(wanted);
   // The eased feeling with the accent offsets on top.
   const drawn = copyFeeling(feel);
@@ -200,7 +200,7 @@ export function mount(canvas: HTMLCanvasElement, visi: { readonly state: VisiSta
 
   /** Moves the figure on by `dt` seconds, sets everything the shader reads and draws the frame. */
   const step = (dt: number) => {
-    const state = visi.state;
+    const state = incantly.state;
     const still = live.still ?? false;
     const target = live.target;
     const face = live.framing === "face";

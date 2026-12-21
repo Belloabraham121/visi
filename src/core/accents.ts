@@ -161,7 +161,7 @@ export const FOLLOW = {
 
 /**
  * The voice: what the figure does on every word while it speaks, with the accents on top. One number drives it, how loud
- * the voice is just now, 0 to 1. The app measures it and passes it in (`visi.voice()`). With none passed the figure
+ * the voice is just now, 0 to 1. The app measures it and passes it in (`incantly.voice()`). With none passed the figure
  * makes a voice with no words (`babble`). Four springs follow it at three paces.
  * - Each syllable: the fine spikes stand taller and the colours flow faster. The figure has no mouth, and this is what shows it speaking. An inference.
  * - Each word: the head dips a little with the loudness. Head motion follows the voice's pitch and loudness, and speech

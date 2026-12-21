@@ -1,13 +1,13 @@
 import { Component, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Visi, createVisi, useVisi, FEELING_NAMES, ACCENT_NAMES, ACTIVITY_NAMES, FIGURE_NAMES, HEAD_NAMES, BODY_NAMES, LOOK_TIERS, POSE_NAMES, POSES, HAND_SHAPE_NAMES, DANCE_NAMES, DANCES, ROUTINE_NAMES, ROUTINES, BALL_SHAPE_NAMES, BALL_SURFACE_NAMES, BALL_MOTION_NAMES } from 'visi-react';
-import { isTalking } from 'visi-core/activities.ts';
-import { FIGURES, allowed } from 'visi-core/parts/figure.ts';
+import { Incantly, createIncantly, useIncantly, FEELING_NAMES, ACCENT_NAMES, ACTIVITY_NAMES, FIGURE_NAMES, HEAD_NAMES, BODY_NAMES, LOOK_TIERS, POSE_NAMES, POSES, HAND_SHAPE_NAMES, DANCE_NAMES, DANCES, ROUTINE_NAMES, ROUTINES, BALL_SHAPE_NAMES, BALL_SURFACE_NAMES, BALL_MOTION_NAMES } from 'incantly-mascot';
+import { isTalking } from 'incantly-core/activities.ts';
+import { FIGURES, allowed } from 'incantly-core/parts/figure.ts';
 import { Studio, loadLab } from './studio.jsx';
 import { talkLive, LIVE_MODELS, LIVE_VOICES, LIVE_DEFAULTS } from './gemini.js';
 import './style.css';
 
-// saved heads, feelings and gestures go back into Visi before any face is made
+// saved heads, feelings and gestures go back into Incantly before any face is made
 loadLab();
 
 // ---------- words for each button ----------
@@ -43,7 +43,7 @@ const GESTURES = {
 };
 
 // ---------- tuning ----------
-const STORE_KEY = 'visi-play-tunes-v1';
+const STORE_KEY = 'incantly-play-tunes-v1';
 const baseTune = (figure) => ({
   head: FIGURES[figure].head,
   body: FIGURES[figure].body,
@@ -95,21 +95,21 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 function Tile({ figure, tune, chosen, onPick }) {
   const colours = coloursOf(tune);
   const key = JSON.stringify([tune.head, tune.body, colours, tune.spikiness]);
-  const visi = useMemo(
-    () => createVisi({ head: tune.head, body: tune.body, restingMood: 'warm', followPointer: false, spikiness: tune.spikiness, ...(colours ? { colours } : {}) }),
+  const incantly = useMemo(
+    () => createIncantly({ head: tune.head, body: tune.body, restingMood: 'warm', followPointer: false, spikiness: tune.spikiness, ...(colours ? { colours } : {}) }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [key],
   );
   return (
     <button className={`tile ${chosen ? 'on' : ''}`} onClick={() => onPick(figure)} aria-pressed={chosen} title={pretty(figure)}>
-      <span className="tile-face"><Visi key={key} visi={visi} label={`The ${figure} character`} /></span>
+      <span className="tile-face"><Incantly key={key} incantly={incantly} label={`The ${figure} character`} /></span>
       <span className="tile-name">{pretty(figure)}</span>
     </button>
   );
 }
 
 // Talk live settings, kept in this browser only.
-const LIVE_KEY = 'visi-live-settings';
+const LIVE_KEY = 'incantly-live-settings';
 function loadLive() {
   try {
     return { ...LIVE_DEFAULTS, ...JSON.parse(localStorage.getItem(LIVE_KEY) ?? '{}') };
@@ -201,7 +201,7 @@ class Guard extends Component {
     if (!this.state.error) return this.props.children;
     const reset = () => {
       store.remove(STORE_KEY);
-      store.remove('visi-play-lab-v1');
+      store.remove('incantly-play-lab-v1');
       location.reload();
     };
     return (
@@ -225,23 +225,23 @@ function App() {
   const prev = useRef(null);
   // True while a live call or a Say hi owns what it is doing. Both end when the store is replaced.
   const owned = useRef(false);
-  const visi = useMemo(() => {
-    const v = createVisi({ head: tune.head, body: tune.body, followPointer: false, ...(colours ? { colours } : {}) });
+  const incantly = useMemo(() => {
+    const v = createIncantly({ head: tune.head, body: tune.body, followPointer: false, ...(colours ? { colours } : {}) });
     if (prev.current && prev.current.figure === figure) {
-      const s = prev.current.visi.state;
+      const s = prev.current.incantly.state;
       // A call or greeting ends with the old store, so talking it owned becomes rest. An activity picked by hand stays.
       const talking = ['speaking', 'listening', 'thinking'].includes(s.activity);
       const activity = owned.current && talking ? 'idle' : s.activity;
       // A ball booked for working keeps its time; one called off (by a dance, or Figure picked by hand) stays off.
-      const ballDue = prev.current.visi.ballDue();
+      const ballDue = prev.current.incantly.ballDue();
       // Everything it was doing carries over: its hands, its ball, its dance.
       v.load({ activity, form: s.form, ballDue, spikiness: s.spikiness, hands: s.hands, pointAt: s.pointAt, handShape: s.handShape, ball: s.ball, dance: s.dance, routine: s.routine, talkingHands: s.talkingHands, mouth: s.mouth, mouthStyle: s.mouthStyle, handsUntil: s.handsUntil });
     }
     return v;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [figure, coloursKey]);
-  prev.current = { figure, visi };
-  const state = useVisi(visi);
+  prev.current = { figure, incantly };
+  const state = useIncantly(incantly);
 
   const [feeling, setFeeling] = useState('neutral');
   const [gesture, setGesture] = useState(null);
@@ -295,11 +295,11 @@ function App() {
     const start = { cancelled: false, ended: false };
     starting.current = start;
     // The store this call belongs to. A call on a store that has since been replaced no longer owns anything.
-    const store = visi;
-    const current = () => prev.current?.visi === store;
+    const store = incantly;
+    const current = () => prev.current?.incantly === store;
     let call = null;
     try {
-      call = await talkLive(visi, (event) => {
+      call = await talkLive(incantly, (event) => {
         hear(event);
         // Only the end of the call lets go of it. An error alone may leave it running.
         if (event.kind === 'ended') {
@@ -334,15 +334,15 @@ function App() {
     owned.current = false;
     setLiveOn(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [visi]);
+  }, [incantly]);
 
   // keep the live store in step with the tune
   useEffect(() => {
-    if (state.head !== tune.head || state.body !== tune.body) visi.character({ head: tune.head, body: tune.body });
-    visi.setSpikiness(tune.spikiness);
-    visi.setRestingMood(tune.restingMood);
+    if (state.head !== tune.head || state.body !== tune.body) incantly.character({ head: tune.head, body: tune.body });
+    incantly.setSpikiness(tune.spikiness);
+    incantly.setRestingMood(tune.restingMood);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [visi, tune.head, tune.body, tune.spikiness, tune.restingMood]);
+  }, [incantly, tune.head, tune.body, tune.spikiness, tune.restingMood]);
 
   useEffect(() => {
     if (!store.set(STORE_KEY, JSON.stringify(tunes))) setCaption({ title: 'Not saved', text: 'This browser would not save the tune. It works until you reload.' });
@@ -353,15 +353,15 @@ function App() {
   // Only new colours on the same character keep the feeling; a new character starts neutral.
   const replayFigure = useRef(figure);
   useEffect(() => {
-    if (replayFigure.current === figure && feelingRef.current !== 'neutral') visi.feel(feelingRef.current, { over: 0.2 });
+    if (replayFigure.current === figure && feelingRef.current !== 'neutral') incantly.feel(feelingRef.current, { over: 0.2 });
     replayFigure.current = figure;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [visi]);
+  }, [incantly]);
   // A new store ends the tour, whose steps would act on the old one.
   useEffect(() => () => {
     tourId.current += 1;
     setTouring(false);
-  }, [visi]);
+  }, [incantly]);
 
   useEffect(() => {
     feelingRef.current = 'neutral';
@@ -386,13 +386,13 @@ function App() {
     greetingEnd.current = null;
     if (!live.current && !starting.current) owned.current = false;
   };
-  useEffect(() => endGreeting, [visi]);
+  useEffect(() => endGreeting, [incantly]);
   const sayHi = () => {
     endGreeting();
-    visi.speak();
-    visi.feel('warm', { over: 0.4, hold: 3 });
-    visi.hands('wave', { hold: 2.2 });
-    const store = visi;
+    incantly.speak();
+    incantly.feel('warm', { over: 0.4, hold: 3 });
+    incantly.hands('wave', { hold: 2.2 });
+    const store = incantly;
     owned.current = true;
     greetingEnd.current = setTimeout(() => {
       greetingEnd.current = null;
@@ -403,35 +403,35 @@ function App() {
   };
   const doActivity = (a) => {
     endGreeting();
-    a.run(visi);
+    a.run(incantly);
     setCaption({ title: a.label, text: a.says });
   };
   const doFeeling = (f) => {
-    visi.feel(f, { over: 0.6 });
+    incantly.feel(f, { over: 0.6 });
     feelingRef.current = f;
     setFeeling(f);
     setCaption({ title: pretty(f), text: FEELINGS[f] ?? 'Made in the studio.' });
   };
   const doGesture = (g) => {
-    if (!isTalking(visi.state.activity)) visi.speak();
-    visi.accent(g);
+    if (!isTalking(incantly.state.activity)) incantly.speak();
+    incantly.accent(g);
     setGesture(g);
     setCaption({ title: pretty(g), text: `${GESTURES[g] ?? 'Made in the studio.'} It plays while it talks.` });
   };
   const doForm = (f) => {
-    visi.form(f);
+    incantly.form(f);
     setCaption({ title: f === 'ball' ? 'Ball' : 'Figure', text: f === 'ball' ? 'It folds into a glowing ball.' : 'It stands as a full figure.' });
   };
   const reset = () => {
     endGreeting();
     tourId.current += 1;
     setTouring(false);
-    visi.idle();
-    visi.feel(null);
-    visi.dance(null);
-    visi.routine(null);
-    visi.hands('away');
-    visi.form('figure');
+    incantly.idle();
+    incantly.feel(null);
+    incantly.dance(null);
+    incantly.routine(null);
+    incantly.hands('away');
+    incantly.form('figure');
     feelingRef.current = 'neutral';
     setFeeling('neutral');
     setGesture(null);
@@ -462,7 +462,7 @@ function App() {
   return (
     <div className="app">
       <header className="nav">
-        <div className="brand"><span className="dot" />visi <span className="tag">Incantly lab</span></div>
+        <div className="brand"><span className="dot" />incantly <span className="tag">Incantly lab</span></div>
         <div className="nav-actions">
           <button className={liveOn ? 'primary' : 'ghost'} onClick={toggleLive}>{liveOn ? 'Hang up' : 'Talk live (Gemini)'}</button>
           <button className="ghost" onClick={() => setSettingsOpen(true)} disabled={liveOn} title={liveOn ? 'Hang up to change the settings' : 'Gemini key, voice model and voice'}>Settings</button>
@@ -489,7 +489,7 @@ function App() {
           </div>
           {leftTab === 'studio' && (
             <Studio
-              visi={visi}
+              incantly={incantly}
               tune={tune}
               setTune={setTune}
               say={(title, text) => setCaption({ title, text })}
@@ -552,9 +552,9 @@ function App() {
               {state.form === 'ball' && <span className="pill">Ball</span>}
             </div>
             <div className="face">
-              <Visi
+              <Incantly
                 key={`${figure}-${coloursKey}`}
-                visi={visi}
+                incantly={incantly}
                 look={look}
                 lookAmount={lookAmount}
                 lookSize={lookSize}
@@ -571,7 +571,7 @@ function App() {
             <div className="live-log" aria-live="polite">
               {liveLog.map((line, i) => (
                 <div key={i} className={`live-${line.kind}`}>
-                  <b>{{ user: 'You', model: 'Visi', tool: 'Body', status: 'Live', ended: 'Live', error: 'Problem' }[line.kind]}</b> {line.text}
+                  <b>{{ user: 'You', model: 'Incantly', tool: 'Body', status: 'Live', ended: 'Live', error: 'Problem' }[line.kind]}</b> {line.text}
                 </div>
               ))}
             </div>
@@ -596,8 +596,8 @@ function App() {
               <div key={part}>
                 <label className="lbl">{title}</label>
                 <Chips items={names} active={state.ball?.[part]} onPick={(v) => {
-                  visi.setBall({ [part]: v });
-                  if (state.form !== 'ball') visi.form('ball');
+                  incantly.setBall({ [part]: v });
+                  if (state.form !== 'ball') incantly.form('ball');
                   setCaption({ title: `Ball ${part}: ${pretty(v)}`, text: 'The ball it folds into while it works.' });
                 }} />
               </div>
@@ -613,33 +613,33 @@ function App() {
           </section>
           <section className="panel">
             <h2>Hands</h2>
-            <Chips items={POSE_NAMES} active={state.hands} onPick={(h) => { visi.hands(h); setCaption({ title: pretty(h), text: POSES[h]?.means ? `Hands: ${POSES[h].means}.` : 'Hands made in the studio.' }); }} />
+            <Chips items={POSE_NAMES} active={state.hands} onPick={(h) => { incantly.hands(h); setCaption({ title: pretty(h), text: POSES[h]?.means ? `Hands: ${POSES[h].means}.` : 'Hands made in the studio.' }); }} />
             <div className="chips">
               <button className="chip" onClick={sayHi}>Say hi</button>
             </div>
             <label className="lbl">Mouth</label>
-            <Chips items={['open', 'line']} active={state.mouthStyle} onPick={(s) => { visi.mouth(true); visi.mouthStyle(s); setCaption({ title: s === 'line' ? 'Line mouth' : 'Open mouth', text: s === 'line' ? 'A white line that does not open with the words. On each word it stretches and smiles. A startled face still shows a small o.' : 'A line at rest. Talking, it opens with the sound, syllable by syllable.' }); }} />
-            <label className="lbl"><input type="checkbox" checked={state.mouth} onChange={(e) => { visi.mouth(e.target.checked); setCaption({ title: 'Mouth', text: e.target.checked ? 'It smiles or frowns with the feeling and opens with each word.' : 'No mouth: the eyes show the feeling alone.' }); }} /> Show the mouth</label>
-            <label className="lbl"><input type="checkbox" checked={state.talkingHands} onChange={(e) => { visi.talkingHands(e.target.checked); setCaption({ title: 'Talking hands', text: e.target.checked ? 'While it speaks with its hands free, they come up and move with the words.' : 'The hands stay down while it speaks.' }); }} /> Talking hands</label>
+            <Chips items={['open', 'line']} active={state.mouthStyle} onPick={(s) => { incantly.mouth(true); incantly.mouthStyle(s); setCaption({ title: s === 'line' ? 'Line mouth' : 'Open mouth', text: s === 'line' ? 'A white line that does not open with the words. On each word it stretches and smiles. A startled face still shows a small o.' : 'A line at rest. Talking, it opens with the sound, syllable by syllable.' }); }} />
+            <label className="lbl"><input type="checkbox" checked={state.mouth} onChange={(e) => { incantly.mouth(e.target.checked); setCaption({ title: 'Mouth', text: e.target.checked ? 'It smiles or frowns with the feeling and opens with each word.' : 'No mouth: the eyes show the feeling alone.' }); }} /> Show the mouth</label>
+            <label className="lbl"><input type="checkbox" checked={state.talkingHands} onChange={(e) => { incantly.talkingHands(e.target.checked); setCaption({ title: 'Talking hands', text: e.target.checked ? 'While it speaks with its hands free, they come up and move with the words.' : 'The hands stay down while it speaks.' }); }} /> Talking hands</label>
             <label className="lbl">Hand shape</label>
-            <Chips items={HAND_SHAPE_NAMES} active={state.handShape} onPick={(s) => { visi.handShape(s); if (state.hands === 'away') visi.hands('wave'); setCaption({ title: `${pretty(s)} hands`, text: 'A different shape of hand. Every pose works with it.' }); }} />
+            <Chips items={HAND_SHAPE_NAMES} active={state.handShape} onPick={(s) => { incantly.handShape(s); if (state.hands === 'away') incantly.hands('wave'); setCaption({ title: `${pretty(s)} hands`, text: 'A different shape of hand. Every pose works with it.' }); }} />
             <label className="lbl">Dance</label>
             <Chips items={['stop', ...DANCE_NAMES]} active={state.dance ?? (state.routine ? null : 'stop')} onPick={(d) => {
-              if (d === 'stop') { visi.dance(null); setCaption({ title: 'Stop dancing', text: 'The dance eases out over half a second.' }); return; }
-              visi.dance(d);
+              if (d === 'stop') { incantly.dance(null); setCaption({ title: 'Stop dancing', text: 'The dance eases out over half a second.' }); return; }
+              incantly.dance(d);
               setCaption({ title: pretty(d), text: `Dance: ${DANCES[d].means}, at 112 beats a minute.` });
             }} />
             <label className="lbl">Routine</label>
             <Chips items={ROUTINE_NAMES} active={ROUTINE_NAMES.find((r) => JSON.stringify(ROUTINES[r]) === JSON.stringify(state.routine))} onPick={(r) => {
-              visi.routine(r);
+              incantly.routine(r);
               setCaption({ title: pretty(r), text: `Routine: ${ROUTINES[r].map((s) => pretty(s.dance)).join(', then ')}. It loops, and each dance blends into the next.` });
             }} />
             <label className="lbl">Point at</label>
             <div className="point-pad">
               {[[-1, 1], [0, 1], [1, 1], [-1, 0], [0, 0], [1, 0], [-1, -1], [0, -1], [1, -1]].map(([x, y]) => (
                 <button key={`${x}${y}`} className="chip" title={`Point ${x}, ${y}`} onClick={() => {
-                  if (x === 0 && y === 0) { visi.point(null); setCaption({ title: 'Hands away', text: 'The hands fade out.' }); return; }
-                  visi.point({ x, y });
+                  if (x === 0 && y === 0) { incantly.point(null); setCaption({ title: 'Hands away', text: 'The hands fade out.' }); return; }
+                  incantly.point({ x, y });
                   setCaption({ title: 'Point', text: 'The hand on that side reaches out and points there.' });
                 }}>{x === 0 && y === 0 ? '·' : ['↖', '↑', '↗', '←', '', '→', '↙', '↓', '↘'][(1 - y) * 3 + (x + 1)] ?? ''}</button>
               ))}
@@ -648,7 +648,7 @@ function App() {
           <section className="panel">
             <h2>Style</h2>
             <div className="chips">
-              <button className={`chip ${look === 'none' ? 'on' : ''}`} onClick={() => setLook('none')}>Visi</button>
+              <button className={`chip ${look === 'none' ? 'on' : ''}`} onClick={() => setLook('none')}>Incantly</button>
             </div>
             {[['easy', 'Simple'], ['outline', 'Lines'], ['paint', 'Painted']].map(([tier, title]) => (
               LOOK_TIERS[tier].length > 0 && (

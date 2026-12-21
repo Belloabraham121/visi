@@ -13,21 +13,21 @@ const check = (what, ok, detail = "") => {
 };
 
 // Node resolves the package's own name through `exports` in package.json.
-const visi = await import("incantly-mascot");
-const wanted = ["Visi", "useVisi", "createVisi", "expressTool", "FEELING_NAMES", "ACTIVITY_NAMES", "ACCENT_NAMES", "FIGURE_NAMES", "HEAD_NAMES", "BODY_NAMES"];
-const missing = wanted.filter((name) => !(name in visi));
-const extra = Object.keys(visi).filter((name) => !wanted.includes(name));
+const incantly = await import("incantly-mascot");
+const wanted = ["Incantly", "useIncantly", "createIncantly", "expressTool", "FEELING_NAMES", "ACTIVITY_NAMES", "ACCENT_NAMES", "FIGURE_NAMES", "HEAD_NAMES", "BODY_NAMES"];
+const missing = wanted.filter((name) => !(name in incantly));
+const extra = Object.keys(incantly).filter((name) => !wanted.includes(name));
 check("the package loads by name and exports these names", missing.length === 0, missing.length || extra.length ? `missing ${missing.join(", ") || "none"}, extra ${extra.join(", ") || "none"}` : wanted.join(", "));
 
-const first = readFileSync(new URL("../dist/react/visi.js", import.meta.url), "utf8").split("\n")[0];
+const first = readFileSync(new URL("../dist/react/incantly.js", import.meta.url), "utf8").split("\n")[0];
 check("the component's file starts with the client directive", first === '"use client";', first);
 
 // A server has no window and no canvas. The render gives the empty canvas and the browser draws on it.
-const store = visi.createVisi({ figure: "visitor" });
+const store = incantly.createIncantly({ figure: "visitor" });
 store.feel("curious");
 store.think();
 check("the calls work with no window", store.state.activity === "thinking" && store.state.feeling !== null, store.state.activity);
-const html = renderToString(createElement(visi.Visi, { visi: store, framing: "face", target: { current: null } }));
+const html = renderToString(createElement(incantly.Incantly, { incantly: store, framing: "face", target: { current: null } }));
 check("the component renders on a server", html.startsWith("<canvas") && html.includes('role="img"'), html.slice(0, 60));
 check("view settings stay off the canvas attributes", !html.includes("framing=") && !html.includes("target="));
 

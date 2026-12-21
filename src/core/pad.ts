@@ -87,7 +87,7 @@ export function feelingsFor(feelings: Record<FeelingName, Feeling>, overrides?: 
 /**
  * The feeling shown at a point: every number and every colour of the named
  * feelings, weighted by nearness. Written into `out`. `feelings` is the set
- * a visi shows, the designed ones when left out.
+ * a incantly shows, the designed ones when left out.
  */
 export function feelingAt(at: Pad, out: Feeling, feelings: Record<FeelingName, Feeling> = FEELINGS): Feeling {
   const shares = sharesAt(at);
@@ -124,6 +124,6 @@ export function feelingAt(at: Pad, out: Feeling, feelings: Record<FeelingName, F
 export function padFor(feeling: FeelingName | Pad): Pad {
   if (typeof feeling !== "string") return clampPad(feeling);
   const point = PAD_POINTS[feeling];
-  if (!point) throw new Error(`visi: no feeling named "${feeling}"`);
+  if (!point) throw new Error(`incantly: no feeling named "${feeling}"`);
   return { ...point };
 }
