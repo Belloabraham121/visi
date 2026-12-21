@@ -1,7 +1,7 @@
 {
-  "name": "visi-react",
-  "version": "0.2.0",
-  "description": "A face for your agent. A React avatar with live expressions, gestures and gaze.",
+  "name": "incantly-mascot",
+  "version": "0.3.0",
+  "description": "Incantly's mascot: a living character for your agent, with feelings, hands, dances, a mouth and 41 art styles. Based on visi.",
   "keywords": [
     "react",
     "avatar",
@@ -12,16 +12,18 @@
     "emotion",
     "animation",
     "webgl",
-    "canvas"
+    "canvas",
+    "mascot",
+    "incantly"
   ],
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/joshkim456/visi.git"
+    "url": "git+https://github.com/Belloabraham121/visi.git"
   },
-  "homepage": "https://github.com/joshkim456/visi#readme",
+  "homepage": "https://github.com/Belloabraham121/visi#readme",
   "bugs": {
-    "url": "https://github.com/joshkim456/visi/issues"
+    "url": "https://github.com/Belloabraham121/visi/issues"
   },
   "type": "module",
   "main": "./dist/react/index.js",
@@ -41,7 +43,8 @@
     "prepack": "npm run build",
     "typecheck": "tsc --noEmit",
     "test": "node scripts/accents-test.mjs && node scripts/feel-test.mjs && node scripts/calls-test.mjs && node scripts/dances-test.mjs",
-    "test:package": "npm run build && node scripts/package-test.mjs"
+    "test:package": "npm run build && node scripts/package-test.mjs",
+    "prepare": "npm run build"
   },
   "peerDependencies": {
     "react": "^18.0.0 || ^19.0.0"

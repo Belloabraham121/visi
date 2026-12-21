@@ -12,17 +12,17 @@ A face for your agent. Give it a feeling and tell it what your agent is doing. I
 
 ## Usage
 
-[`visi-react`](https://www.npmjs.com/package/visi-react) needs React 18 or 19 and a browser with WebGL.
+`incantly-mascot` needs React 18 or 19 and a browser with WebGL. It is Incantly's own build of visi.
 
 ```sh
-npm install visi-react
+npm install github:Belloabraham121/visi#incantly/variations
 ```
 
 ```tsx
 'use client'
 
 import { useState } from 'react'
-import { Visi, createVisi } from 'visi-react'
+import { Visi, createVisi } from 'incantly-mascot'
 
 export function Face() {
   const [visi] = useState(() => createVisi({ figure: 'visitor' }))
@@ -118,7 +118,7 @@ Pass a React ref to `target` when your agent refers to something on screen. The 
 'use client'
 
 import { useRef, useState } from 'react'
-import { Visi, type VisiStore } from 'visi-react'
+import { Visi, type VisiStore } from 'incantly-mascot'
 
 export function Departure({ visi }: { visi: VisiStore }) {
   const train = useRef<HTMLButtonElement>(null)
@@ -333,7 +333,7 @@ The model passes the feeling as three numbers from -1 to 1, named `pleasure`, `a
 The tool does not set the activity. Your app calls `listen()`, `think()`, `speak()`, `work()` and `idle()` as the conversation moves along.
 
 ```ts
-import { expressTool } from 'visi-react'
+import { expressTool } from 'incantly-mascot'
 
 const express = expressTool(visi)
 ```

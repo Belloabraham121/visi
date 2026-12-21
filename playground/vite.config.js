@@ -70,6 +70,6 @@ function geminiToken(mode) {
 
 export default defineConfig(({ mode }) => ({
   plugins: [react(), geminiToken(mode)],
-  resolve: { alias: { 'visi-react': `${visi}src/react/index.ts`, 'visi-core': `${visi}src/core` }, dedupe: ['react', 'react-dom'] },
+  resolve: { alias: { 'visi-react': `${visi}src/react/index.ts`, 'incantly-mascot': `${visi}src/react/index.ts`, 'visi-core': `${visi}src/core` }, dedupe: ['react', 'react-dom'] },
   server: { fs: { allow: [visi] } },
 }));
