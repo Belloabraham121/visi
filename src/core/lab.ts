@@ -4,7 +4,7 @@
 // No React, no DOM.
 import { ACCENTS, ACCENT_NAMES, type AccentName } from "./accents.ts";
 import { FEELINGS, FEELING_NAMES, bodyFrom, copyFeeling, type Feeling, type FeelingName } from "./feelings.ts";
-import { PAD_POINTS } from "./pad.ts";
+import { ON_POINT, PAD_POINTS, padDistance } from "./pad.ts";
 import { HEADS, HEAD_NAMES, SAMPLES, type Head, type HeadName } from "./parts/heads.ts";
 import type { Pad, Rgb } from "./types.ts";
 
@@ -110,6 +110,9 @@ function rampOf(colours: readonly string[], stops: number): number[] {
  * A point of its own keeps it pure when it is asked for by name. Points near it blend it in.
  */
 export function defineFeeling(name: string, tune: FeelingTune, at: Pad, from: FeelingName = "neutral"): FeelingName {
+  // Two feelings at one point cannot both be asked for by name: the first would always win.
+  const taken = (FEELING_NAMES as readonly string[]).find((other) => other !== name && padDistance(at, (PAD_POINTS as Record<string, Pad>)[other]) < ON_POINT);
+  if (taken) throw new Error(`visi: ${taken} already sits at that point. Move ${name} a little`);
   const base = copyFeeling(FEELINGS[from] ?? FEELINGS.neutral);
   const { head, body, ...numbers } = tune;
   const next: Feeling = { ...base, ...numbers };

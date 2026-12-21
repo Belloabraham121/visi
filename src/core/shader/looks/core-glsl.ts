@@ -131,10 +131,11 @@ ${PAINT_GLSL}
 
 // Some looks read the figure at a coarser grid of pixels. This moves the pixel before the figure is drawn.
 vec2 lookCoord(vec2 frag) {
-  if (uLook < 0.5) return frag;
-  if (uLook < 19.5) return coordEasy(uLook, frag);
-  if (uLook < 29.5) return coordOutline(uLook, frag);
-  return coordPaint(uLook, frag);
+  // At no strength the figure is read where it is; between, part of the way.
+  float amount = clamp(uLookAmount, 0.0, 1.0);
+  if (uLook < 0.5 || amount <= 0.0) return frag;
+  vec2 moved = uLook < 19.5 ? coordEasy(uLook, frag) : (uLook < 29.5 ? coordOutline(uLook, frag) : coordPaint(uLook, frag));
+  return mix(frag, moved, amount);
 }
 
 vec4 lookPaint(Look L) {

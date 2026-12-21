@@ -54,6 +54,25 @@ const baseTune = (figure) => ({
   turn: 0,
   feelingColours: {},
 });
+// Browser storage that may be blocked or full: a failed write or removal returns false and never throws.
+const store = {
+  set(key, value) {
+    try {
+      localStorage.setItem(key, value);
+      return true;
+    } catch {
+      return false;
+    }
+  },
+  remove(key) {
+    try {
+      localStorage.removeItem(key);
+      return true;
+    } catch {
+      return false;
+    }
+  },
+};
 const loadTunes = () => {
   try {
     return JSON.parse(localStorage.getItem(STORE_KEY) ?? '{}');
@@ -181,8 +200,8 @@ class Guard extends Component {
   render() {
     if (!this.state.error) return this.props.children;
     const reset = () => {
-      localStorage.removeItem(STORE_KEY);
-      localStorage.removeItem('visi-play-lab-v1');
+      store.remove(STORE_KEY);
+      store.remove('visi-play-lab-v1');
       location.reload();
     };
     return (
@@ -208,7 +227,8 @@ function App() {
     const v = createVisi({ head: tune.head, body: tune.body, followPointer: false, ...(colours ? { colours } : {}) });
     if (prev.current && prev.current.figure === figure) {
       const s = prev.current.visi.state;
-      v.load({ activity: s.activity, form: s.form, spikiness: s.spikiness });
+      // Everything it was doing carries over: its hands, its ball, its dance.
+      v.load({ activity: s.activity, form: s.form, spikiness: s.spikiness, hands: s.hands, pointAt: s.pointAt, handShape: s.handShape, ball: s.ball, dance: s.dance, routine: s.routine, talkingHands: s.talkingHands });
     }
     return v;
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -236,10 +256,10 @@ function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const saveSettings = (next) => {
     setLiveSettings(next);
-    localStorage.setItem(LIVE_KEY, JSON.stringify(next));
+    const kept = store.set(LIVE_KEY, JSON.stringify(next));
     setSettingsOpen(false);
     const named = LIVE_MODELS.find((m) => m.id === next.model)?.label ?? next.model;
-    setCaption({ title: 'Settings saved', text: `Talk live uses ${named}${next.voice !== 'Default' ? ` with the ${next.voice} voice` : ''}${next.key ? '' : ', with the key from .env.local'}.` });
+    setCaption({ title: kept ? 'Settings saved' : 'Settings not saved', text: `${kept ? '' : 'This browser would not keep them, so they last until you reload. '}Talk live uses ${named}${next.voice !== 'Default' ? ` with the ${next.voice} voice` : ''}${next.key ? '' : ', with the key from .env.local'}.` });
   };
   const hear = ({ kind, text }) =>
     setLiveLog((log) => {
@@ -248,31 +268,52 @@ function App() {
       if (last && last.kind === kind && (kind === 'user' || kind === 'model')) return [...log.slice(0, -1), { kind, text: last.text + text }];
       return [...log, { kind, text }].slice(-8);
     });
+  // While a call is starting there is no handle yet: a Hang up then is remembered and the call is ended as it arrives.
+  const starting = useRef(null);
+  const hangUp = () => {
+    if (starting.current) {
+      starting.current.cancelled = true;
+      return;
+    }
+    live.current?.stop();
+  };
   const toggleLive = async () => {
-    if (live.current) {
-      live.current.stop();
-      live.current = null;
-      setLiveOn(false);
+    if (live.current || starting.current) {
+      hangUp();
       return;
     }
     setLiveLog([]);
     setLiveOn(true);
-    let ended = false;
-    const call = await talkLive(visi, (event) => {
-      hear(event);
-      if (event.kind === 'error' || event.text === 'Hung up.') {
-        ended = true;
-        live.current = null;
-        setLiveOn(false);
-      }
-    }, liveSettings);
-    live.current = ended ? null : call;
+    const start = { cancelled: false, ended: false };
+    starting.current = start;
+    let call = null;
+    try {
+      call = await talkLive(visi, (event) => {
+        hear(event);
+        // Only the end of the call lets go of it. An error alone may leave it running.
+        if (event.kind === 'ended') {
+          start.ended = true;
+          if (call && live.current === call) live.current = null;
+          setLiveOn(false);
+        }
+      }, liveSettings);
+      if (start.ended) return;
+      live.current = call;
+      if (start.cancelled) call.stop();
+    } catch (error) {
+      hear({ kind: 'error', text: error.message });
+      setLiveOn(false);
+    } finally {
+      starting.current = null;
+    }
   };
-  // A new store (another character) ends the call.
+  // A new store (another character, or new colours) ends the call.
   useEffect(() => () => {
-    live.current?.stop();
+    if (live.current || starting.current) setCaption({ title: 'Call ended', text: 'A new character or new colours ends the live call. Press Talk live again.' });
+    hangUp();
     live.current = null;
     setLiveOn(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visi]);
 
   // keep the live store in step with the tune
@@ -284,7 +325,7 @@ function App() {
   }, [visi, tune.head, tune.body, tune.spikiness, tune.restingMood]);
 
   useEffect(() => {
-    localStorage.setItem(STORE_KEY, JSON.stringify(tunes));
+    if (!store.set(STORE_KEY, JSON.stringify(tunes))) setCaption({ title: 'Not saved', text: 'This browser would not save the tune. It works until you reload.' });
   }, [tunes]);
 
   // a new store (new colours) shows the feeling that was picked, at once
@@ -334,6 +375,9 @@ function App() {
     setTouring(false);
     visi.idle();
     visi.feel(null);
+    visi.dance(null);
+    visi.routine(null);
+    visi.hands('away');
     visi.form('figure');
     feelingRef.current = 'neutral';
     setFeeling('neutral');
@@ -474,7 +518,7 @@ function App() {
             <div className="live-log" aria-live="polite">
               {liveLog.map((line, i) => (
                 <div key={i} className={`live-${line.kind}`}>
-                  <b>{{ user: 'You', model: 'Visi', tool: 'Body', status: 'Live', error: 'Problem' }[line.kind]}</b> {line.text}
+                  <b>{{ user: 'You', model: 'Visi', tool: 'Body', status: 'Live', ended: 'Live', error: 'Problem' }[line.kind]}</b> {line.text}
                 </div>
               ))}
             </div>

@@ -451,7 +451,8 @@ void main() {
     vec3 found = ballWalk(gSpin * (turn * ro), gSpin * (turn * vec3(0.0, 0.0, -1.0)), max(EDGE, 1.2 * px), foot);
     headAlpha = found.x;
     hit = found.x >= 1.0;
-    gHeadDist = hit ? 0.0 : (1.0 - found.x) * 0.01;
+    // A ray that missed the ball altogether keeps its real distance to it, so looks that draw round the ball stay near it.
+    gHeadDist = hit ? 0.0 : (found.x > 0.0 ? (1.0 - found.x) * 0.01 : clamp(length(ro.xy) - uBallR, 0.01, 1.0));
     // A risen spike glows along its whole length, most at its point.
     lifted = uShow.y * (0.3 * found.z + 0.7 * found.y);
     // Its colour is that of the ball under it, so a spike is made of the same stuff.
@@ -653,7 +654,8 @@ void main() {
   float handDist = 1.0;
   vec3 handNormal = vec3(0.0, 0.0, 1.0);
   float handCover = 0.0;
-  vec2 handHome = vec2(0.0);
+  vec4 handHome = vec4(0.0);
+  float handSide = 1.0;
   if (uFace < 0.5) {
     float keep = 1.0 - smoothstep(0.0, 0.3, uBall);
     float dR;
@@ -667,11 +669,13 @@ void main() {
       if (h.a > 0.0) {
         paint = h.rgb + paint * (1.0 - h.a);
         alpha = h.a + alpha * (1.0 - h.a);
-        if (h.a > handCover) {
+        // The left hand is painted over the right, so on a tie the left is the one seen.
+        if (h.a >= handCover) {
           handCover = h.a;
           handDist = k == 0 ? dR : dL;
           handNormal = k == 0 ? nR : nL;
-          handHome = k == 0 ? uHandR.xy : uHandL.xy;
+          handHome = k == 0 ? uHandR : uHandL;
+          handSide = k == 0 ? -1.0 : 1.0;
         }
       }
     }
@@ -689,7 +693,7 @@ void main() {
   // the pixel is on the head (turning with it), on the body (moving with it) or on a hand, so they move as it moves.
   // Kept in pixels, so a pattern's size on screen stays as it was.
   vec2 on = gHeadCover > 0.5 ? gHeadShare.xy * headR : gBodyAt;
-  if (handCover > 0.5) on = p - handHome + vec2(3.1, 1.7);
+  if (handCover > 0.5) on = handLocal(p, handHome, handSide) + vec2(3.1, 1.7);
   L.on = on;
   L.frag = on / px + 0.5 * uRes;
   L.screen = gl_FragCoord.xy;

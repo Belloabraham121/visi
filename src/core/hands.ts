@@ -58,7 +58,7 @@ const away = (x: number): HandPose => hand({ x, y: -0.32, curl: [0.3, 0.35, 0.4,
 
 export const POSES = {
   // No hands: they fade out by the shoulders.
-  away: { left: away(1.1), right: away(1.1), motion: "none", means: "no hands showing" },
+  away: { left: away(1.1), right: away(1.1), motion: "none", means: "no pose: the hands go down, and move with the voice while speaking" },
   // Relaxed, low by the body.
   rest: { left: hand({ x: 1.15, y: -0.3, turn: 15, curl: [0.25, 0.3, 0.35, 0.4], thumb: 0.15, spread: 0.15 }), right: hand({ x: 1.15, y: -0.3, turn: 15, curl: [0.25, 0.3, 0.35, 0.4], thumb: 0.15, spread: 0.15 }), motion: "none", means: "hands relaxed by the body" },
   wave: { left: away(1.1), right: hand({ x: 1.25, y: 0.12, turn: -15, spread: 0.6, thumbAngle: 55 }), motion: "wave", means: "hello or goodbye" },

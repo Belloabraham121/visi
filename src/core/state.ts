@@ -177,6 +177,8 @@ const SETTINGS = ["size", "speed", "side", "lead"];
 export type Made = {
   followPointer: boolean;
   feelings: Record<FeelingName, Feeling>;
+  /** The colours option it was made with, so the feelings can be made again when the lab changes one. */
+  colours: Colours | undefined;
   live: {
     voice: number | null;
     over: number;
@@ -209,8 +211,19 @@ const own = (table: object, name: unknown): boolean => typeof name === "string" 
 const shown = (value: unknown) => (typeof value === "string" ? `"${value}"` : String(value));
 
 /** What `load` takes as an object: a preset's parts, and the parts only a whole state has. */
-type Loadable = Omit<Preset, "feeling"> & { feeling?: FeelingName | Pad | (Pad & { until: number | null }) | null; restingMood?: FeelingName | Pad; form?: Form };
-const PARTS = ["feeling", "hold", "activity", "spikiness", "figure", "head", "body", "restingMood", "form"];
+type Loadable = Omit<Preset, "feeling"> & {
+  feeling?: FeelingName | Pad | (Pad & { until: number | null }) | null;
+  restingMood?: FeelingName | Pad;
+  form?: Form;
+  hands?: PoseName;
+  pointAt?: Vec | null;
+  handShape?: HandShapeName;
+  ball?: Partial<BallLook>;
+  dance?: DanceName | null;
+  routine?: Routine | null;
+  talkingHands?: boolean;
+};
+const PARTS = ["feeling", "hold", "activity", "spikiness", "figure", "head", "body", "restingMood", "form", "hands", "pointAt", "handShape", "ball", "dance", "routine", "talkingHands"];
 
 /** Throws when a preset or a state cannot be loaded. `where` names it in the error. A head or a body given alone is checked against the other part when it is loaded. */
 function check(asked: unknown, where: string): asserts asked is Loadable {
@@ -241,6 +254,29 @@ function check(asked: unknown, where: string): asserts asked is Loadable {
   if (figure !== undefined && !own(FIGURES, figure)) throw wrong(`no figure named ${shown(figure)}`);
   if (head !== undefined && !own(HEADS, head)) throw wrong(`no head named ${shown(head)}`);
   if (body !== undefined && !own(BODIES, body)) throw wrong(`no body named ${shown(body)}`);
+  const { hands, pointAt, handShape, ball, dance, routine, talkingHands } = given;
+  if (hands !== undefined && !(POSE_NAMES as readonly unknown[]).includes(hands)) throw wrong(`no hand pose named ${shown(hands)}`);
+  if (pointAt !== undefined && pointAt !== null) {
+    const at = pointAt as Record<string, unknown>;
+    if (typeof at !== "object" || !Number.isFinite(at.x) || !Number.isFinite(at.y)) throw wrong("pointAt must be { x, y } or null");
+  }
+  if (handShape !== undefined && !(HAND_SHAPE_NAMES as readonly unknown[]).includes(handShape)) throw wrong(`no hand shape named ${shown(handShape)}`);
+  if (ball !== undefined) {
+    if (ball === null || typeof ball !== "object" || Array.isArray(ball)) throw wrong("ball must be an object with any of shape, surface and motion");
+    const b = ball as Record<string, unknown>;
+    if (b.shape !== undefined && !(BALL_SHAPE_NAMES as readonly unknown[]).includes(b.shape)) throw wrong(`no ball shape named ${shown(b.shape)}`);
+    if (b.surface !== undefined && !(BALL_SURFACE_NAMES as readonly unknown[]).includes(b.surface)) throw wrong(`no ball surface named ${shown(b.surface)}`);
+    if (b.motion !== undefined && !(BALL_MOTION_NAMES as readonly unknown[]).includes(b.motion)) throw wrong(`no ball motion named ${shown(b.motion)}`);
+  }
+  if (dance !== undefined && dance !== null && !(DANCE_NAMES as readonly unknown[]).includes(dance)) throw wrong(`no dance named ${shown(dance)}`);
+  if (routine !== undefined && routine !== null) {
+    try {
+      checkRoutine(routine as Routine);
+    } catch (error) {
+      throw wrong(`routine: ${(error as Error).message.replace(/^visi: /, "")}`);
+    }
+  }
+  if (talkingHands !== undefined && typeof talkingHands !== "boolean") throw wrong("talkingHands must be true or false");
   const named = figure === undefined ? undefined : FIGURES[figure as FigureName];
   const pair = { head: (head ?? named?.head) as HeadName | undefined, body: (body ?? named?.body) as BodyName | undefined };
   if (pair.head !== undefined && pair.body !== undefined && !allowed(pair.head, pair.body)) throw wrong(clash(pair.head, pair.body));
@@ -372,7 +408,13 @@ export function createVisi<Name extends string = never>(options: VisiOptions<Nam
     },
     dance(name) {
       if (name !== null && !(DANCE_NAMES as readonly unknown[]).includes(name)) throw new Error(`visi: no dance named ${shown(name)}. The dances are ${DANCE_NAMES.join(", ")}`);
-      if (name !== state.dance || state.routine !== null) change({ dance: name, routine: null, ...(name !== null && state.form === "ball" ? { form: "figure" as const } : {}) });
+      // Dancing needs the figure: a ball comes back out, and a ball booked for working is called off.
+      const out = name !== null && (state.form === "ball" || gathering !== null);
+      if (name !== null && gathering) {
+        clearTimeout(gathering);
+        gathering = null;
+      }
+      if (name !== state.dance || state.routine !== null || out) change({ dance: name, routine: null, ...(out ? { form: "figure" as const } : {}) });
     },
     talkingHands(on) {
       if (typeof on !== "boolean") throw new Error(`visi: talkingHands takes true or false, not ${shown(on)}`);
@@ -385,13 +427,17 @@ export function createVisi<Name extends string = never>(options: VisiOptions<Nam
       }
       let steps: Routine;
       if (typeof routine === "string") {
-        if (!(routine in ROUTINES)) throw new Error(`visi: no routine named ${shown(routine)}. The routines are ${Object.keys(ROUTINES).join(", ")}`);
+        if (!own(ROUTINES, routine)) throw new Error(`visi: no routine named ${shown(routine)}. The routines are ${Object.keys(ROUTINES).join(", ")}`);
         steps = ROUTINES[routine as RoutineName];
       } else {
         checkRoutine(routine);
         steps = routine.map((s) => ({ dance: s.dance, beats: s.beats }));
       }
-      change({ routine: steps, dance: null, ...(state.form === "ball" ? { form: "figure" as const } : {}) });
+      if (gathering) {
+        clearTimeout(gathering);
+        gathering = null;
+      }
+      change({ routine: steps, dance: null, form: "figure" });
     },
     setBall(look) {
       const next = { ...state.ball, ...look };
@@ -477,9 +523,19 @@ export function createVisi<Name extends string = never>(options: VisiOptions<Nam
         next.form = asked.form;
         if (asked.activity !== undefined) next.activity = asked.activity;
       } else if (asked.activity !== undefined && asked.activity !== state.activity) Object.assign(next, acting(asked.activity));
+      // The hands, the ball and the dancing, as saved.
+      if (asked.hands !== undefined) next.hands = asked.hands;
+      if (asked.pointAt !== undefined) next.pointAt = asked.pointAt === null ? null : { x: Math.max(-1, Math.min(1, asked.pointAt.x)), y: Math.max(-1, Math.min(1, asked.pointAt.y)) };
+      if (asked.handShape !== undefined) next.handShape = asked.handShape;
+      if (asked.ball !== undefined) next.ball = { ...state.ball, ...asked.ball };
+      if (asked.talkingHands !== undefined) next.talkingHands = asked.talkingHands;
+      if (asked.dance !== undefined) next.dance = asked.dance;
+      if (asked.routine !== undefined) next.routine = asked.routine === null ? null : asked.routine.map((s) => ({ dance: s.dance, beats: s.beats }));
+      // A dance and a routine are not both played: a routine given wins.
+      if (next.routine) next.dance = null;
       change(next);
     },
   };
-  MADE.set(visi, { followPointer: options.followPointer ?? true, feelings, live });
+  MADE.set(visi, { followPointer: options.followPointer ?? true, feelings, colours: options.colours, live });
   return visi;
 }

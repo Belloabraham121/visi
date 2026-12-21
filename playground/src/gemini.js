@@ -63,7 +63,7 @@ const fromBase64 = (data) => {
 };
 
 /**
- * Starts a live talk. `onEvent` hears { kind: 'status' | 'user' | 'model' | 'tool' | 'error', text }.
+ * Starts a live talk. `onEvent` hears { kind: 'status' | 'user' | 'model' | 'tool' | 'error' | 'ended', text }; 'ended' comes once, when it is over.
  * `settings` has the key (or empty, for the one in .env.local), the model's id and a voice name or Default.
  * Returns { stop } to hang up.
  */
@@ -150,9 +150,16 @@ export async function talkLive(visi, onEvent, settings = LIVE_DEFAULTS) {
     const now = performance.now();
     if (now - lastFeltAt > 3000 && now - lastToneAt > 1000) {
       lastToneAt = now;
-      const feel = visi.state.feeling ?? visi.state.restingMood;
+      const held = visi.state.feeling;
+      const feel = held ?? visi.state.restingMood;
       const arousal = Math.max(-0.4, Math.min(0.9, -0.4 + energy * 1.6 + swing * 6));
-      if (Math.abs(arousal - feel.arousal) > 0.15) visi.feel({ pleasure: feel.pleasure, arousal: feel.arousal + (arousal - feel.arousal) * 0.5, dominance: feel.dominance }, { over: 0.8 });
+      // The nudge keeps the feeling's own time: a held feeling keeps the rest of its hold, one kept for good stays,
+      // and a nudge from the resting mood lasts a few seconds, so the resting mood is never replaced.
+      const left = held === null ? 3 : held.until === null ? null : (held.until - Date.now()) / 1000;
+      if ((left === null || left > 0.3) && Math.abs(arousal - feel.arousal) > 0.15) {
+        const pad = { pleasure: feel.pleasure, arousal: feel.arousal + (arousal - feel.arousal) * 0.5, dominance: feel.dominance };
+        visi.feel(pad, left === null ? { over: 0.8 } : { over: 0.8, hold: left });
+      }
     }
   };
   // Marks in the words: a question tips the head, an exclamation nods hard, and a sentence that starts with "No" shakes it.
@@ -215,12 +222,23 @@ export async function talkLive(visi, onEvent, settings = LIVE_DEFAULTS) {
     }
   };
 
+  // The microphone. Each part is kept as soon as it is made, so hanging up at any point lets it go,
+  // and a part that arrives after hanging up is let go at once.
   const startMic = async () => {
     const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, channelCount: 1 } });
+    if (stopped) {
+      stream.getTracks().forEach((t) => t.stop());
+      return;
+    }
+    mic = stream;
     micContext = new AudioContext({ sampleRate: 16000 });
     const url = URL.createObjectURL(new Blob([WORKLET], { type: 'text/javascript' }));
-    await micContext.audioWorklet.addModule(url);
-    URL.revokeObjectURL(url);
+    try {
+      await micContext.audioWorklet.addModule(url);
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+    if (stopped) return;
     const node = new AudioWorkletNode(micContext, 'mic');
     // Send about every 100 ms rather than every 8 ms frame.
     let held = [];
@@ -240,7 +258,6 @@ export async function talkLive(visi, onEvent, settings = LIVE_DEFAULTS) {
       socket.send(JSON.stringify({ realtimeInput: { audio: { data: toBase64(joined.buffer), mimeType: 'audio/pcm;rate=16000' } } }));
     };
     micContext.createMediaStreamSource(stream).connect(node);
-    mic = stream;
   };
 
   const stop = () => {
@@ -254,7 +271,8 @@ export async function talkLive(visi, onEvent, settings = LIVE_DEFAULTS) {
     if (socket && socket.readyState <= WebSocket.OPEN) socket.close(1000, 'Done');
     visi.voice(null);
     visi.idle();
-    say('status', 'Hung up.');
+    // The one event that says the call is over: the page can let go of it now.
+    say('ended', 'Hung up.');
   };
 
   try {
@@ -276,7 +294,12 @@ export async function talkLive(visi, onEvent, settings = LIVE_DEFAULTS) {
         },
       }));
     };
-    socket.onmessage = (event) => handle(event).catch((error) => say('error', error.message));
+    // A message that cannot be handled (the microphone refused, say) ends the call rather than leaving half of it running.
+    socket.onmessage = (event) =>
+      handle(event).catch((error) => {
+        say('error', error.message);
+        stop();
+      });
     socket.onerror = () => say('error', 'The connection to Gemini failed.');
     socket.onclose = (event) => {
       if (!stopped) {

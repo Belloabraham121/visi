@@ -9,7 +9,7 @@ export const BALL_SHAPE_NAMES = Object.keys(BALL_SHAPES) as BallShapeName[];
 export const BALL_BOUNDS: Record<BallShapeName, readonly [number, number]> = {
   orb: [1, 1],
   drop: [0.93, 1.66],
-  gem: [0.9, 1.08],
+  gem: [0.9, 1.19],
   cube: [0.92, 1.33],
   star: [0.7, 1.29],
   blob: [0.75, 1.26],

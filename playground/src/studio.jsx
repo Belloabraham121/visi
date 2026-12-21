@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { defineHead, defineFeeling, defineGesture, FEELING_NAMES } from 'visi-react';
 import { allowed } from 'visi-core/parts/figure.ts';
 import { isTalking } from 'visi-core/activities.ts';
+import { FEELINGS } from 'visi-core/feelings.ts';
 
 // ---------- saved creations ----------
 const LAB_KEY = 'visi-play-lab-v1';
@@ -12,7 +13,15 @@ export const readLab = () => {
     return { heads: {}, feelings: {}, gestures: {} };
   }
 };
-const writeLab = (lab) => localStorage.setItem(LAB_KEY, JSON.stringify(lab));
+// Returns false when the browser will not save (blocked or full); the Studio keeps working until a reload.
+const writeLab = (lab) => {
+  try {
+    localStorage.setItem(LAB_KEY, JSON.stringify(lab));
+    return true;
+  } catch {
+    return false;
+  }
+};
 
 /** Puts every saved creation back into Visi. Run before any face is made. */
 export function loadLab() {
@@ -67,6 +76,19 @@ const FEELING_SLIDERS = [
 const FEELING_DEFAULT = { eyeWide: 1, eyeTall: 1, eyeSize: 1, eyeTilt: 0, lidTop: 2, lidBottom: 2, glow: 1, gazeY: 0, headWide: 1, headTall: 1, shoulders: 1, lift: 0, sag: 0, nod: 0, roll: 0, lean: 0, bounce: 0, tremble: 0, dart: 0, pop: 0, fur: 0.5, furPace: 0.6, flowY: 0.5, swirl: 0.2 };
 const FEELING_COLOURS = { top: '#3d7bff', mid: '#99cdfc', bottom: '#3ddc97', chest: '#99cdfc', shoulder: '#3d7bff', base: '#8b5cf6' };
 
+const hexOf = (flat, at) => '#' + [0, 1, 2].map((k) => Math.round(Math.min(1, Math.max(0, flat[at + k] ?? 0)) * 255).toString(16).padStart(2, '0')).join('');
+/** A feeling's own slider numbers and colours, so the Studio starts from it. Anything it lacks takes the default. */
+function seeded(name) {
+  const f = FEELINGS[name];
+  if (!f) return { nums: { ...FEELING_DEFAULT }, cols: { ...FEELING_COLOURS } };
+  const nums = {};
+  for (const key of Object.keys(FEELING_DEFAULT)) nums[key] = typeof f[key] === 'number' ? f[key] : FEELING_DEFAULT[key];
+  const stops = f.ramp.length / 3;
+  // The body's patches: the first of the chest, of the shoulders and of the base carry no shading.
+  const cols = { top: hexOf(f.ramp, 0), mid: hexOf(f.ramp, 3 * Math.floor(stops / 2)), bottom: hexOf(f.ramp, 3 * (stops - 1)), chest: hexOf(f.body, 0), shoulder: hexOf(f.body, 12), base: hexOf(f.body, 27) };
+  return { nums, cols };
+}
+
 const GESTURE_PRESETS = {
   'Squash and hop': { repeats: 2, gap: 8, snap: 5, lift: 1, squash: -0.8, nod: -0.3, roll: 0, lean: 0, lookX: 0, lookY: 0.3, alternate: false },
   'Happy wobble': { repeats: 3, gap: 6, snap: 5, lift: 0.3, squash: 0, nod: 0, roll: 0.8, lean: 0, lookX: 0, lookY: 0.2, alternate: true },
@@ -93,10 +115,13 @@ function Slider({ label, value, min, max, step, onChange }) {
 export function Studio({ visi, tune, setTune, say, onLab, feeling, setFeeling }) {
   const [tab, setTab] = useState('head');
   const [lab, setLab] = useState(readLab);
+  // Returns whether the browser kept it. Either way it works for now.
   const save = (next) => {
     setLab(next);
-    writeLab(next);
+    const kept = writeLab(next);
     onLab();
+    if (!kept) say('Not saved', 'This browser would not save it. It works until you reload.');
+    return kept;
   };
 
   // ----- head -----
@@ -114,20 +139,33 @@ export function Studio({ visi, tune, setTune, say, onLab, feeling, setFeeling })
   };
   const saveHead = () => {
     const n = slug(headName) || 'my-head';
-    save({ ...lab, heads: { ...lab.heads, [n]: shape } });
-    say('Head saved', `${n} is in Tune → Head for every character.`);
+    // Made now too, so a renamed or untouched head shows in the list before a reload.
+    defineHead(n, shape);
+    if (save({ ...lab, heads: { ...lab.heads, [n]: shape } })) say('Head saved', `${n} is in Tune → Head for every character.`);
   };
 
   // ----- feeling -----
   const [feelName, setFeelName] = useState('my-happy');
   const [from, setFrom] = useState('delighted');
-  const [nums, setNums] = useState({ ...FEELING_DEFAULT });
-  const [cols, setCols] = useState({ ...FEELING_COLOURS });
+  const [nums, setNums] = useState(() => seeded('delighted').nums);
+  const [cols, setCols] = useState(() => seeded('delighted').cols);
   const [at, setAt] = useState({ pleasure: 0.9, arousal: 0.7, dominance: 0.3 });
   const tuneOf = (n, c) => ({ ...n, head: [c.top, c.mid, c.bottom], body: [c.chest, c.shoulder, c.base] });
+  // A new starting feeling fills the sliders and colours with its own, so editing starts from it.
+  const seedFrom = (f) => {
+    const s = seeded(f);
+    setNums(s.nums);
+    setCols(s.cols);
+    return s;
+  };
   const applyFeeling = (n = nums, c = cols, a = at, f = from) => {
     const name = slug(feelName) || 'my-feeling';
-    defineFeeling(name, tuneOf(n, c), a, f);
+    try {
+      defineFeeling(name, tuneOf(n, c), a, f);
+    } catch (e) {
+      say('Move it a little', e.message.replace(/^visi: /, ''));
+      return;
+    }
     onLab();
     visi.feel(name, { over: 0.3 });
     setFeeling(name);
@@ -145,8 +183,13 @@ export function Studio({ visi, tune, setTune, say, onLab, feeling, setFeeling })
   };
   const saveFeeling = () => {
     const name = slug(feelName) || 'my-feeling';
-    save({ ...lab, feelings: { ...lab.feelings, [name]: { tune: tuneOf(nums, cols), at, from } } });
-    say('Feeling saved', `${name} is in the Feeling list.`);
+    try {
+      defineFeeling(name, tuneOf(nums, cols), at, from);
+    } catch (e) {
+      say('Not saved', e.message.replace(/^visi: /, ''));
+      return;
+    }
+    if (save({ ...lab, feelings: { ...lab.feelings, [name]: { tune: tuneOf(nums, cols), at, from } } })) say('Feeling saved', `${name} is in the Feeling list.`);
   };
 
   // ----- gesture -----
@@ -168,15 +211,13 @@ export function Studio({ visi, tune, setTune, say, onLab, feeling, setFeeling })
   const saveGesture = () => {
     const name = slug(gestName) || 'my-gesture';
     defineGesture(name, gest);
-    save({ ...lab, gestures: { ...lab.gestures, [name]: gest } });
-    say('Gesture saved', `${name} is in the Gesture list.`);
+    if (save({ ...lab, gestures: { ...lab.gestures, [name]: gest } })) say('Gesture saved', `${name} is in the Gesture list.`);
   };
 
   const remove = (kind, name) => {
     const next = { ...lab, [kind]: { ...lab[kind] } };
     delete next[kind][name];
-    save(next);
-    say('Removed', `${name} is gone after a reload.`);
+    if (save(next)) say('Removed', `${name} is gone after a reload.`);
   };
   const copyAll = async () => {
     await navigator.clipboard.writeText(JSON.stringify(lab, null, 2));
@@ -227,7 +268,7 @@ export function Studio({ visi, tune, setTune, say, onLab, feeling, setFeeling })
             <button className="primary small" onClick={saveFeeling}>Save</button>
           </div>
           <label className="lbl">Start from</label>
-          <select className="sel" value={from} onChange={(e) => { setFrom(e.target.value); applyFeeling(nums, cols, at, e.target.value); }}>
+          <select className="sel" value={from} onChange={(e) => { const f = e.target.value; setFrom(f); const s = seedFrom(f); applyFeeling(s.nums, s.cols, at, f); }}>
             {FEELING_NAMES.map((f) => <option key={f} value={f}>{f}</option>)}
           </select>
           <h3>Colours</h3>

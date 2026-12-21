@@ -98,5 +98,44 @@ check("routine() refuses an unknown dance", /no dance named/.test(thrown(() => v
 check("routine() refuses a part under 2 beats", /at least 2 beats/.test(thrown(() => visi.routine([{ dance: "wave", beats: 1 }])) ?? ""));
 check("routine() refuses an empty list", /at least one dance/.test(thrown(() => visi.routine([])) ?? ""));
 
+// The review's fixes.
+{
+  const { definePose, POSES } = await import(new URL("hands.ts", dir));
+  const { defineFeeling } = await import(new URL("lab.ts", dir));
+  const { expressTool } = await import(new URL("express.ts", dir));
+  const v = createVisi({ figure: "visitor" });
+  v.hands("thumbs-up");
+  v.handShape("cartoon");
+  v.setBall({ shape: "gem" });
+  v.routine("street");
+  v.talkingHands(false);
+  const saved = JSON.parse(JSON.stringify(v.state));
+  const w = createVisi({ figure: "visitor" });
+  const loaded = thrown(() => w.load(saved));
+  check("a whole saved state loads", loaded === null, loaded ?? "");
+  check("loading brings back the hands, ball and routine", w.state.hands === "thumbs-up" && w.state.handShape === "cartoon" && w.state.ball.shape === "gem" && w.state.routine?.length === ROUTINES.street.length && w.state.talkingHands === false);
+  check("load() refuses a wrong hand pose", /no hand pose named/.test(thrown(() => w.load({ hands: "salute" })) ?? ""));
+
+  const x = createVisi({ figure: "visitor" });
+  x.dance("groove");
+  x.form("ball");
+  x.dance("groove");
+  check("asking for the same dance brings a ball back to the figure", x.state.form === "figure" && x.state.dance === "groove");
+  check("routine() refuses a name that is not its own", /no routine named/.test(thrown(() => x.routine("constructor")) ?? "") && x.state.dance === "groove");
+
+  const y = createVisi({ figure: "visitor" });
+  y.work();
+  y.dance("disco");
+  await new Promise((resolve) => setTimeout(resolve, 1600));
+  check("dancing calls off the ball booked for working", y.state.form === "figure");
+
+  definePose("My_pose", POSES.wave);
+  const tool = expressTool(createVisi({ figure: "visitor" }));
+  const said = tool.run({ pleasure: 0, arousal: 0, dominance: 0, hands: "My_pose" });
+  check("the tool takes a pose by its exact name", said.includes("Hands: My_pose."), said);
+
+  check("a feeling cannot take another feeling's point", /already sits at that point/.test(thrown(() => defineFeeling("copy-of-neutral", {}, { pleasure: 0, arousal: 0, dominance: 0 })) ?? ""));
+}
+
 console.log(failed ? `${failed} failed` : "all passed");
 process.exit(failed ? 1 : 0);

@@ -22,7 +22,7 @@ function geminiToken(mode) {
         try {
           resolve(JSON.parse(text || '{}'));
         } catch {
-          resolve({});
+          resolve(null);
         }
       });
     });
@@ -36,6 +36,10 @@ function geminiToken(mode) {
           return res.end(JSON.stringify({ error: 'Use POST.' }));
         }
         const sent = await readBody(req);
+        if (sent === null || typeof sent !== 'object' || Array.isArray(sent)) {
+          res.statusCode = 400;
+          return res.end(JSON.stringify({ error: 'Send a JSON object, such as { "key": "..." } or {}.' }));
+        }
         const key = (typeof sent.key === 'string' && sent.key.trim()) || envKey;
         if (!key) {
           res.statusCode = 503;

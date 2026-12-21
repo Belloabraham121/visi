@@ -167,6 +167,15 @@ vec2 handShape(vec2 q, vec4 curl, vec4 thumb) {
   return vec2(d, min(d2 - d1, fold));
 }
 
+// A point in one hand's own frame, in units: it turns as the hand turns, so a pattern read here stays on the hand.
+vec2 handLocal(vec2 p, vec4 at, float mirror) {
+  vec2 o = p - at.xy;
+  o.x *= mirror;
+  float c = cos(at.z);
+  float s = sin(at.z);
+  return vec2(c * o.x - s * o.y, s * o.x + c * o.y);
+}
+
 // One hand placed on the screen. 'mirror' is 1 for the left hand, -1 for the right. Showing its palm with the fingers
 // up, a hand's thumb is towards the figure's middle; showing its back, the thumb is towards the outside.
 vec2 handAt(vec2 p, vec4 at, vec4 curl, vec4 thumb, float mirror) {

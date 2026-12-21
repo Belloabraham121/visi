@@ -11,6 +11,7 @@ import { createProgram } from "./gl.ts";
 import { melting, newMelt } from "./melt.ts";
 import { feelingAt, feelingsFor } from "./pad.ts";
 import { labStamp } from "./lab.ts";
+import { feelingsWith } from "./colours.ts";
 import { danceAt, routineAt, type DanceName, type Routine } from "./dances.ts";
 import { BALL_BOUNDS, BALL_DEFAULT, BALL_MOTIONS, BALL_SHAPES, BALL_SURFACES, CHARGE_TIME } from "./balls.ts";
 import { HAND_REACH, HAND_SHAPES, POSES, capHeight, easeHand, talkingHands, moving as handMoving, numbersOf, type HandMotion, type HandNumbers, type HandPose, type Pose } from "./hands.ts";
@@ -95,7 +96,8 @@ export function mount(canvas: HTMLCanvasElement, visi: { readonly state: VisiSta
   const made = madeOf(visi);
   const follows = made?.followPointer ?? true;
   // The feelings this visi shows: the designed ones, or those with its colours option applied.
-  const shown = made?.feelings ?? FEELINGS;
+  // Made again here, so a feeling defined after the store was made is in it before the first frame.
+  let shown = made ? feelingsWith(made.colours) : FEELINGS;
   if (shown.calm.ramp.length !== RAMP_STOPS * 3 || shown.calm.body.length !== PATCH_COUNT * 3) throw new Error("visi: a feeling's colours do not match the shader");
   gl.clearColor(0, 0, 0, 0);
 
@@ -242,8 +244,8 @@ export function mount(canvas: HTMLCanvasElement, visi: { readonly state: VisiSta
     // Something made in the lab changed: its head is redrawn and its feelings are read again.
     if (labStamp() !== seenLab) {
       seenLab = labStamp();
-      const own = shown as Record<string, Feeling>;
-      for (const name of FEELING_NAMES) if (!own[name]) own[name] = FEELINGS[name];
+      // Made again from the current definitions, with this store's colours, so an edited feeling shows as edited.
+      shown = made ? feelingsWith(made.colours) : FEELINGS;
       from = figure;
       to = figureFor(pair);
       morph = 0;
@@ -430,7 +432,8 @@ export function mount(canvas: HTMLCanvasElement, visi: { readonly state: VisiSta
         goal.y = from.y + (target.y - from.y) * reach;
         const dx = (target.x - goal.x) * side;
         const dy = target.y - goal.y;
-        goal.turn = Math.atan2(dy, dx) - Math.PI / 2;
+        // The shader stands a finger along (side * sin(turn), cos(turn)), so this lays it along the line to the target.
+        goal.turn = Math.PI / 2 - Math.atan2(dy, dx);
         const other = place(POSES.away.left, side === 1 ? -1 : 1);
         const open = numbersOf(POSES.point.right);
         Object.assign(goal, { c0: open.c0, c1: open.c1, c2: open.c2, c3: open.c3, thumb: open.thumb, spread: open.spread, show: 1 });
@@ -561,7 +564,9 @@ export function mount(canvas: HTMLCanvasElement, visi: { readonly state: VisiSta
     const motion = BALL_MOTIONS[ballLook.motion] ?? 0;
     const formed = melt.amount > 0.9;
     ballTime += formed ? dt : 0;
-    ballCharge = formed ? Math.min(1, ballCharge + dt / CHARGE_TIME) : Math.max(0, ballCharge - dt * 2);
+    // Held still, a formed ball shows its charge full and nothing fills over time.
+    if (still) ballCharge = formed ? 1 : 0;
+    else ballCharge = formed ? Math.min(1, ballCharge + dt / CHARGE_TIME) : Math.max(0, ballCharge - dt * 2);
     const pulse = motion === 1 && !still ? 1 + 0.07 * Math.sin(ballTime * 5.5) : 1;
     program.set("uBallR", radius * pulse);
     program.set("uBallShape", BALL_SHAPES[ballLook.shape] ?? 0);

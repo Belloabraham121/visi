@@ -9,8 +9,14 @@ import { POSES, POSE_NAMES, type PoseName } from "./hands.ts";
 import { DANCES, DANCE_NAMES, ROUTINES, ROUTINE_NAMES, type DanceName, type RoutineName } from "./dances.ts";
 import type { VisiStore } from "./state.ts";
 
-/** Turns what a model wrote for a name ("Thumbs up", "thumbs_up") into the name's own spelling. */
-const named = (value: unknown) => (typeof value === "string" ? value.trim().toLowerCase().replace(/[\s_]+/g, "-") : value);
+/** A name as the model wrote it: the exact name if it is one of `names`, else the name's own spelling ("Thumbs up" is "thumbs-up"). */
+const named = (value: unknown, names: readonly string[]) => {
+  if (typeof value !== "string") return value;
+  if (names.includes(value)) return value;
+  const trimmed = value.trim();
+  if (names.includes(trimmed)) return trimmed;
+  return trimmed.toLowerCase().replace(/[\s_]+/g, "-");
+};
 
 /** What each named feeling is, in words. The tool's description gives each one with its point, as landmarks for the model. */
 const MEANINGS: Record<FeelingName, string> = {
@@ -167,7 +173,7 @@ export function expressTool(visi: VisiStore): ExpressTool {
         dominance: { type: "number", description: AXES.dominance },
         hold: { type: "number", description: `Seconds to show it before the face returns to its resting mood, from ${HOLD.least} to ${HOLD.most}. Leave it out to keep the feeling until the next call.` },
         gesture: { type: "string", enum: gestures, description: `One small movement made now. While speaking, choose any gesture. ${listening} Leave it out in other activities, in ball form or for no gesture. The gestures are ${moves}.` },
-        hands: { type: "string", enum: poses, description: `What the hands do. The pose stays until you send another, so send "away" to put the hands down when it is done. Leave it out to keep the hands as they are. While dancing, the dance moves the hands. The poses are ${poseWords}.` },
+        hands: { type: "string", enum: poses, description: `What the hands do. The pose stays until you send another. Send "away" to clear it: the hands go down, and while you speak they move with your voice again. Leave it out to keep the hands as they are. While dancing, the dance moves the hands. The poses are ${poseWords}.` },
         dance: { type: "string", enum: dances, description: `Starts a dance or a routine, which keeps going until you send "stop". Use it for real joy, a celebration, or when the user asks you to dance; leave it out otherwise. A dance moves the whole body and both hands to a beat. The dances are ${danceWords}. The routines play dances one after another and loop: ${routineWords}.` },
       },
       required: ["pleasure", "arousal", "dominance"],
@@ -200,10 +206,10 @@ export function expressTool(visi: VisiStore): ExpressTool {
       // A gesture, a hand pose and a dance are extra. A wrong one leaves the feeling shown and the others made.
       const said = [showing];
       const given_ = (value: unknown) => value !== undefined && value !== null && value !== "";
-      if (given_(fields.gesture)) said.push(gestureFrom(named(fields.gesture)));
+      if (given_(fields.gesture)) said.push(gestureFrom(named(fields.gesture, gestures)));
       // The dance comes first: dancing takes the figure out of the ball, and while it dances it moves the hands itself.
-      if (given_(fields.dance)) said.push(danceFrom(named(fields.dance)));
-      if (given_(fields.hands)) said.push(handsFrom(named(fields.hands)));
+      if (given_(fields.dance)) said.push(danceFrom(named(fields.dance, dances)));
+      if (given_(fields.hands)) said.push(handsFrom(named(fields.hands, poses)));
       return said.join(" ");
     },
   };
