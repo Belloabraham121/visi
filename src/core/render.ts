@@ -155,7 +155,7 @@ export function mount(canvas: HTMLCanvasElement, visi: { readonly state: VisiSta
   let danceWeight = 0;
   let talkWeight = 0;
   // The mouth as drawn, easing to what the feeling and the voice ask for.
-  const mouthNow = mouthGoal(visi.state.feeling ?? visi.state.restingMood, 0);
+  const mouthNow = mouthGoal(visi.state.feeling ?? visi.state.restingMood, 0, visi.state.mouthStyle);
   let mouthShow = visi.state.mouth ? 1 : 0;
   let lastDance: DanceName | null = null;
   let lastRoutine: Routine | null = null;
@@ -399,20 +399,23 @@ export function mount(canvas: HTMLCanvasElement, visi: { readonly state: VisiSta
     {
       const talkingNow = speaking && whole;
       const v = voiceNow(accents);
-      const goal = mouthGoal(point, talkingNow ? (still ? 0.5 : v.beat) : 0);
+      const goal = mouthGoal(point, talkingNow ? (still ? 0.5 : v.beat) : 0, state.mouthStyle);
       if (still) Object.assign(mouthNow, goal);
       else {
         // It opens and shuts quickly with the words; its shape changes more slowly with the feeling.
         const quick = 1 - Math.exp(-22 * dt);
         const slow = 1 - Math.exp(-6 * dt);
         mouthNow.open += (goal.open - mouthNow.open) * quick;
-        for (const key of ["curve", "round", "lines", "press"] as const) mouthNow[key] += (goal[key] - mouthNow[key]) * slow;
+        mouthNow.stretch += (goal.stretch - mouthNow.stretch) * quick;
+        // A line's bend follows the words too, so it smiles on each one.
+        mouthNow.curve += (goal.curve - mouthNow.curve) * (state.mouthStyle === "line" && talkingNow ? 1 - Math.exp(-12 * dt) : slow);
+        for (const key of ["round", "lines", "press"] as const) mouthNow[key] += (goal[key] - mouthNow[key]) * slow;
       }
       mouthShow += ((state.mouth ? 1 : 0) - mouthShow) * (still ? 1 : 1 - Math.exp(-8 * dt));
       const eyes = figure.eyes;
       // Under the eyes by a little more than an eye's half height, and about as wide as the eyes are apart.
       const drop = (eyes.halfTall * 1.15 + 0.17 * figure.half) * headTall;
-      program.set("uMouth", mouthNow.open, mouthNow.curve, eyes.x * headWide * 0.62, mouthShow);
+      program.set("uMouth", mouthNow.open, mouthNow.curve, eyes.x * headWide * 0.62 * (1 + 0.14 * mouthNow.stretch), mouthShow);
       program.set("uMouthForm", mouthNow.round, mouthNow.lines, drop, mouthNow.press);
     }
     // The jaw is the head's own at CHIN_DRAWN and fills out from there.

@@ -13,6 +13,8 @@ export type MouthShape = {
   lines: number;
   /** A tight, pressed mouth, as when cross: it opens less. */
   press: number;
+  /** How far a word stretches a line mouth wider, 0 to 1. */
+  stretch: number;
 };
 
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
@@ -21,11 +23,28 @@ const smooth = (a: number, b: number, v: number) => {
   return t * t * (3 - 2 * t);
 };
 
+/** How the mouth talks. "line" stays a white line, "open" opens with the words. */
+export const MOUTH_STYLES = ["line", "open"] as const;
+export type MouthStyle = (typeof MOUTH_STYLES)[number];
+
 /**
- * The mouth a feeling makes, with the voice's beat (0 between words, 1 on a loud one) opening it.
+ * The mouth a feeling makes, with the voice's beat (0 between words, 1 on a loud one).
  * Happy smiles and shows the cheek lines; sad turns the corners down; startled makes an "o"; cross presses it thin.
+ * As a "line" it never opens: on each word it stretches a little and its smile or frown deepens, then settles.
+ * As "open" it opens on each word.
  */
-export function mouthGoal(feel: Pad, beat: number): MouthShape {
+export function mouthGoal(feel: Pad, beat: number, style: MouthStyle = "line"): MouthShape {
+  const open = openGoal(feel, beat);
+  if (style === "open") return open;
+  const b = clamp01(beat);
+  // A word bends the line a little further the way the feeling already bends it, and a level line into a small smile.
+  const bend = open.curve >= -0.05 ? 1 : -1;
+  const curve = Math.max(-1, Math.min(1, open.curve + 0.35 * b * bend));
+  // Only the "o" keeps a little opening, so it still reads as a round mouth.
+  return { open: 0.45 * open.round, curve, round: open.round, lines: Math.max(open.lines, smooth(0.35, 0.85, curve) * (1 - open.round)), press: open.press, stretch: b * (1 - open.round) };
+}
+
+function openGoal(feel: Pad, beat: number): MouthShape {
   const { pleasure, arousal, dominance } = feel;
   const curve = Math.max(-1, Math.min(1, 0.95 * pleasure + 0.08));
   const round = clamp01((arousal - 0.35) * 1.6) * clamp01(-dominance * 1.3) * (pleasure > 0.5 ? 0.55 : 1);
@@ -34,5 +53,5 @@ export function mouthGoal(feel: Pad, beat: number): MouthShape {
   // At rest a happy, lively face grins a little open, and a surprised one stays open.
   const rest = 0.45 * clamp01(pleasure) * clamp01(arousal) + 0.6 * round;
   const open = clamp01(rest + clamp01(beat) * (0.75 - 0.35 * press));
-  return { open, curve, round, lines, press };
+  return { open, curve, round, lines, press, stretch: 0 };
 }

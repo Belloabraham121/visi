@@ -16,3 +16,4 @@ export { POSES, POSE_NAMES, HAND_SHAPE_NAMES, TALK_GESTURE_NAMES, TALK_MOODS, ta
 export { BALL_SHAPE_NAMES, BALL_SURFACE_NAMES, BALL_MOTION_NAMES, type BallLook, type BallShapeName, type BallSurfaceName, type BallMotionName } from "../core/balls.ts";
 export { DANCES, DANCE_NAMES, DANCE_BPM, danceAt, ROUTINES, ROUTINE_NAMES, routineAt, routineDanceAt, type DanceName, type DanceMove, type Routine, type RoutineStep, type RoutineName } from "../core/dances.ts";
 export { mouthGoal, type MouthShape } from "../core/mouth.ts";
+export { MOUTH_STYLES, type MouthStyle } from "../core/mouth.ts";

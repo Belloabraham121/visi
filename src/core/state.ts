@@ -15,6 +15,7 @@ import { HEADS, type HeadName } from "./parts/heads.ts";
 import type { Pad, Vec } from "./types.ts";
 import { HAND_SHAPE_NAMES, POSE_NAMES, type HandShapeName, type PoseName } from "./hands.ts";
 import { BALL_DEFAULT, BALL_MOTION_NAMES, BALL_SHAPE_NAMES, BALL_SURFACE_NAMES, type BallLook } from "./balls.ts";
+import { MOUTH_STYLES, type MouthStyle } from "./mouth.ts";
 import { DANCE_NAMES, ROUTINES, checkRoutine, type DanceName, type Routine, type RoutineName } from "./dances.ts";
 
 export type Form = "figure" | "ball";
@@ -47,6 +48,8 @@ export type VisiState = {
   talkingHands: boolean;
   /** Whether the face has a mouth. It opens with the voice and smiles or frowns with the feeling. On at the start. */
   mouth: boolean;
+  /** How the mouth talks: "line" stays a white line that stretches and smiles with each word, "open" opens with each word. "line" at the start. */
+  mouthStyle: MouthStyle;
 };
 
 /** A set of changes made as one. A part left out stays as it is. */
@@ -132,6 +135,8 @@ export type VisiStore<Name extends string = never> = {
   talkingHands: (on: boolean) => void;
   /** Shows or hides the mouth. */
   mouth: (on: boolean) => void;
+  /** Sets how the mouth talks: "line" or "open". */
+  mouthStyle: (style: MouthStyle) => void;
   /**
    * While speaking, ask for any accent or leave out the kind to let Visi pick.
    * While listening, ask for `soft-nod`, `tilt`, `shake` or `glance` by name.
@@ -227,8 +232,9 @@ type Loadable = Omit<Preset, "feeling"> & {
   routine?: Routine | null;
   talkingHands?: boolean;
   mouth?: boolean;
+  mouthStyle?: MouthStyle;
 };
-const PARTS = ["feeling", "hold", "activity", "spikiness", "figure", "head", "body", "restingMood", "form", "hands", "pointAt", "handShape", "ball", "dance", "routine", "talkingHands", "mouth"];
+const PARTS = ["feeling", "hold", "activity", "spikiness", "figure", "head", "body", "restingMood", "form", "hands", "pointAt", "handShape", "ball", "dance", "routine", "talkingHands", "mouth", "mouthStyle"];
 
 /** Throws when a preset or a state cannot be loaded. `where` names it in the error. A head or a body given alone is checked against the other part when it is loaded. */
 function check(asked: unknown, where: string): asserts asked is Loadable {
@@ -259,7 +265,7 @@ function check(asked: unknown, where: string): asserts asked is Loadable {
   if (figure !== undefined && !own(FIGURES, figure)) throw wrong(`no figure named ${shown(figure)}`);
   if (head !== undefined && !own(HEADS, head)) throw wrong(`no head named ${shown(head)}`);
   if (body !== undefined && !own(BODIES, body)) throw wrong(`no body named ${shown(body)}`);
-  const { hands, pointAt, handShape, ball, dance, routine, talkingHands, mouth } = given;
+  const { hands, pointAt, handShape, ball, dance, routine, talkingHands, mouth, mouthStyle } = given;
   if (hands !== undefined && !(POSE_NAMES as readonly unknown[]).includes(hands)) throw wrong(`no hand pose named ${shown(hands)}`);
   if (pointAt !== undefined && pointAt !== null) {
     const at = pointAt as Record<string, unknown>;
@@ -283,6 +289,7 @@ function check(asked: unknown, where: string): asserts asked is Loadable {
   }
   if (talkingHands !== undefined && typeof talkingHands !== "boolean") throw wrong("talkingHands must be true or false");
   if (mouth !== undefined && typeof mouth !== "boolean") throw wrong("mouth must be true or false");
+  if (mouthStyle !== undefined && !(MOUTH_STYLES as readonly unknown[]).includes(mouthStyle)) throw wrong(`no mouth style named ${shown(mouthStyle)}`);
   const named = figure === undefined ? undefined : FIGURES[figure as FigureName];
   const pair = { head: (head ?? named?.head) as HeadName | undefined, body: (body ?? named?.body) as BodyName | undefined };
   if (pair.head !== undefined && pair.body !== undefined && !allowed(pair.head, pair.body)) throw wrong(clash(pair.head, pair.body));
@@ -322,6 +329,7 @@ export function createVisi<Name extends string = never>(options: VisiOptions<Nam
     routine: null,
     talkingHands: true,
     mouth: true,
+    mouthStyle: "line",
   };
   const listeners = new Set<() => void>();
   let returning: ReturnType<typeof setTimeout> | null = null;
@@ -443,6 +451,10 @@ export function createVisi<Name extends string = never>(options: VisiOptions<Nam
       if (typeof on !== "boolean") throw new Error(`visi: mouth takes true or false, not ${shown(on)}`);
       if (on !== state.mouth) change({ mouth: on });
     },
+    mouthStyle(style) {
+      if (!(MOUTH_STYLES as readonly unknown[]).includes(style)) throw new Error(`visi: no mouth style named ${shown(style)}. The styles are ${MOUTH_STYLES.join(", ")}`);
+      if (style !== state.mouthStyle) change({ mouthStyle: style });
+    },
     routine(routine) {
       if (routine === null) {
         if (state.routine !== null) change({ routine: null });
@@ -555,6 +567,7 @@ export function createVisi<Name extends string = never>(options: VisiOptions<Nam
       if (asked.ball !== undefined) next.ball = { ...state.ball, ...asked.ball };
       if (asked.talkingHands !== undefined) next.talkingHands = asked.talkingHands;
       if (asked.mouth !== undefined) next.mouth = asked.mouth;
+      if (asked.mouthStyle !== undefined) next.mouthStyle = asked.mouthStyle;
       if (asked.dance !== undefined) next.dance = asked.dance;
       if (asked.routine !== undefined) next.routine = asked.routine === null ? null : asked.routine.map((s) => ({ dance: s.dance, beats: s.beats }));
       // A dance and a routine are not both played: a routine given wins.
