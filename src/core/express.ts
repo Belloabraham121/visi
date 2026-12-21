@@ -163,8 +163,10 @@ export function expressTool(visi: VisiStore): ExpressTool {
     } catch {
       return "The hands did not change.";
     }
-    if (visi.state.form !== "figure") return `Set the hands to ${pose}. They show when the figure comes back from the ball.`;
-    if (visi.state.dance !== null || visi.state.routine !== null) return `Set the hands to ${pose}. They show when the dance stops.`;
+    // A quick sign drops after a moment, so it is gone by the time a ball or a dance is over.
+    const later = (when: string) => (moment ? `${pose} is a quick sign and drops after ${MOMENT_HOLD} seconds, so it will not show ${when}.` : `Set the hands to ${pose}. They show ${when}.`);
+    if (visi.state.form !== "figure") return later("when the figure comes back from the ball");
+    if (visi.state.dance !== null || visi.state.routine !== null) return later("when the dance stops");
     return `Hands: ${pose}.`;
   };
 

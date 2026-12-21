@@ -513,7 +513,10 @@ void main() {
     headAlpha = found.x;
     hit = found.x >= 1.0;
     // A ray that missed the ball altogether keeps its real distance to it, so looks that draw round the ball stay near it.
-    gHeadDist = hit ? 0.0 : (found.x > 0.0 ? (1.0 - found.x) * 0.01 : clamp(length(ro.xy) - uBallR, 0.01, 1.0));
+    // Measured against the ball's own shape the way the pixel lies, so a drop's tip or a cube's corner counts.
+    vec3 missAt = gSpin * (turn * vec3(ro.xy, 0.0));
+    float shapeR = uBallR * ballShapeAt(normalize(missAt + vec3(0.0, 0.0, 1e-5))) / max(ballStretch().y, 1e-3);
+    gHeadDist = hit ? 0.0 : (found.x > 0.0 ? (1.0 - found.x) * 0.01 : clamp(length(ro.xy) - shapeR, 0.01, 1.0));
     // A risen spike glows along its whole length, most at its point.
     lifted = uShow.y * (0.3 * found.z + 0.7 * found.y);
     // Its colour is that of the ball under it, so a spike is made of the same stuff.

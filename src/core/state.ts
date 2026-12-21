@@ -34,6 +34,8 @@ export type VisiState = {
   spikiness: number;
   /** What the hands are doing: a pose's name. "away" shows none. */
   hands: PoseName;
+  /** When a pose held for a while drops back to away, in milliseconds since 1970, or null for a pose that stays. */
+  handsUntil: number | null;
   /** Where the pointing hand points, -1 to 1 each way from the figure's middle, or null for the pose's own place. */
   pointAt: Vec | null;
   /** The hands' shape: classic, cartoon, mitten, paw, orb, slender, chunky or star. */
@@ -225,6 +227,7 @@ type Loadable = Omit<Preset, "feeling"> & {
   restingMood?: FeelingName | Pad;
   form?: Form;
   hands?: PoseName;
+  handsUntil?: number | null;
   pointAt?: Vec | null;
   handShape?: HandShapeName;
   ball?: Partial<BallLook>;
@@ -234,7 +237,7 @@ type Loadable = Omit<Preset, "feeling"> & {
   mouth?: boolean;
   mouthStyle?: MouthStyle;
 };
-const PARTS = ["feeling", "hold", "activity", "spikiness", "figure", "head", "body", "restingMood", "form", "hands", "pointAt", "handShape", "ball", "dance", "routine", "talkingHands", "mouth", "mouthStyle"];
+const PARTS = ["feeling", "hold", "activity", "spikiness", "figure", "head", "body", "restingMood", "form", "hands", "pointAt", "handShape", "ball", "dance", "routine", "talkingHands", "mouth", "mouthStyle", "handsUntil"];
 
 /** Throws when a preset or a state cannot be loaded. `where` names it in the error. A head or a body given alone is checked against the other part when it is loaded. */
 function check(asked: unknown, where: string): asserts asked is Loadable {
@@ -266,6 +269,7 @@ function check(asked: unknown, where: string): asserts asked is Loadable {
   if (head !== undefined && !own(HEADS, head)) throw wrong(`no head named ${shown(head)}`);
   if (body !== undefined && !own(BODIES, body)) throw wrong(`no body named ${shown(body)}`);
   const { hands, pointAt, handShape, ball, dance, routine, talkingHands, mouth, mouthStyle } = given;
+  if (given.handsUntil !== undefined && given.handsUntil !== null && !(typeof given.handsUntil === "number" && Number.isFinite(given.handsUntil))) throw wrong("handsUntil must be a time in milliseconds or null");
   if (hands !== undefined && !(POSE_NAMES as readonly unknown[]).includes(hands)) throw wrong(`no hand pose named ${shown(hands)}`);
   if (pointAt !== undefined && pointAt !== null) {
     const at = pointAt as Record<string, unknown>;
@@ -322,6 +326,7 @@ export function createVisi<Name extends string = never>(options: VisiOptions<Nam
     form: "figure",
     spikiness: unit(options.spikiness ?? SPIKINESS),
     hands: "away",
+    handsUntil: null,
     pointAt: null,
     handShape: "classic",
     ball: { ...BALL_DEFAULT },
@@ -335,6 +340,16 @@ export function createVisi<Name extends string = never>(options: VisiOptions<Nam
   let returning: ReturnType<typeof setTimeout> | null = null;
   // A pose given for a while: when it ends the hands ease back down.
   let lowering: ReturnType<typeof setTimeout> | null = null;
+  /** Books the drop back to away for a pose held until a time, or calls it off with null. */
+  const lowerAt = (until: number | null, pose: PoseName | null) => {
+    if (lowering) clearTimeout(lowering);
+    lowering = null;
+    if (until === null || pose === null) return;
+    lowering = setTimeout(() => {
+      lowering = null;
+      if (state.hands === pose && state.pointAt === null) change({ hands: "away", handsUntil: null });
+    }, Math.max(0, until - Date.now()));
+  };
   const live: Made["live"] = { voice: null, over: EASED.over, settleAt: null, turn: 0, asked: new Set() };
 
   /** Makes a change. `over` is the seconds a change of feeling takes from here on. */
@@ -423,15 +438,9 @@ export function createVisi<Name extends string = never>(options: VisiOptions<Nam
       if (!(POSE_NAMES as readonly unknown[]).includes(pose)) throw new Error(`visi: no hand pose named ${shown(pose)}. The poses are ${POSE_NAMES.join(", ")}`);
       const hold = options?.hold;
       if (hold !== undefined && !(typeof hold === "number" && Number.isFinite(hold) && hold >= 0)) throw new Error(`visi: in hands(), hold is ${shown(hold)}. It must be a number of seconds, 0 or more`);
-      if (lowering) clearTimeout(lowering);
-      lowering = null;
-      if (hold !== undefined && pose !== "away") {
-        lowering = setTimeout(() => {
-          lowering = null;
-          if (state.hands === pose && state.pointAt === null) change({ hands: "away" });
-        }, hold * 1000);
-      }
-      if (pose !== state.hands || state.pointAt !== null) change({ hands: pose, pointAt: null });
+      const until = hold !== undefined && pose !== "away" ? Date.now() + hold * 1000 : null;
+      lowerAt(until, pose);
+      if (pose !== state.hands || state.pointAt !== null || until !== state.handsUntil) change({ hands: pose, pointAt: null, handsUntil: until });
     },
     dance(name) {
       if (name !== null && !(DANCE_NAMES as readonly unknown[]).includes(name)) throw new Error(`visi: no dance named ${shown(name)}. The dances are ${DANCE_NAMES.join(", ")}`);
@@ -486,14 +495,14 @@ export function createVisi<Name extends string = never>(options: VisiOptions<Nam
       if (shape !== state.handShape) change({ handShape: shape });
     },
     point(at) {
-      if (lowering) clearTimeout(lowering);
-      lowering = null;
+      // A bad point changes nothing, not even a pose's timer.
+      if (at !== null && (!at || !Number.isFinite(at.x) || !Number.isFinite(at.y))) throw new Error("visi: point() needs { x, y }, each from -1 to 1, or null");
+      lowerAt(null, null);
       if (at === null) {
-        change({ hands: "away", pointAt: null });
+        change({ hands: "away", pointAt: null, handsUntil: null });
         return;
       }
-      if (!at || !Number.isFinite(at.x) || !Number.isFinite(at.y)) throw new Error("visi: point() needs { x, y }, each from -1 to 1, or null");
-      change({ hands: "point", pointAt: { x: Math.max(-1, Math.min(1, at.x)), y: Math.max(-1, Math.min(1, at.y)) } });
+      change({ hands: "point", pointAt: { x: Math.max(-1, Math.min(1, at.x)), y: Math.max(-1, Math.min(1, at.y)) }, handsUntil: null });
     },
     doing(activity) {
       if (!(ACTIVITY_NAMES as readonly unknown[]).includes(activity)) throw new Error(`visi: no activity named ${shown(activity)}. The activities are ${ACTIVITY_NAMES.join(", ")}`);
@@ -563,15 +572,26 @@ export function createVisi<Name extends string = never>(options: VisiOptions<Nam
       // The hands, the ball and the dancing, as saved.
       if (asked.hands !== undefined) next.hands = asked.hands;
       if (asked.pointAt !== undefined) next.pointAt = asked.pointAt === null ? null : { x: Math.max(-1, Math.min(1, asked.pointAt.x)), y: Math.max(-1, Math.min(1, asked.pointAt.y)) };
+      // Loading the hands takes them over: an old pose's timer stops, and a saved one still to run starts again.
+      if (asked.hands !== undefined || asked.pointAt !== undefined || asked.handsUntil !== undefined) {
+        const until = typeof asked.handsUntil === "number" && asked.handsUntil > Date.now() && (next.pointAt ?? state.pointAt) === null ? asked.handsUntil : null;
+        next.handsUntil = until;
+        lowerAt(until, next.hands ?? state.hands);
+      }
       if (asked.handShape !== undefined) next.handShape = asked.handShape;
-      if (asked.ball !== undefined) next.ball = { ...state.ball, ...asked.ball };
+      if (asked.ball !== undefined) {
+        // Only the parts given; one left undefined keeps its value.
+        const given = Object.fromEntries(Object.entries(asked.ball).filter(([, v]) => v !== undefined));
+        next.ball = { ...state.ball, ...given };
+      }
       if (asked.talkingHands !== undefined) next.talkingHands = asked.talkingHands;
       if (asked.mouth !== undefined) next.mouth = asked.mouth;
       if (asked.mouthStyle !== undefined) next.mouthStyle = asked.mouthStyle;
       if (asked.dance !== undefined) next.dance = asked.dance;
       if (asked.routine !== undefined) next.routine = asked.routine === null ? null : asked.routine.map((s) => ({ dance: s.dance, beats: s.beats }));
-      // A dance and a routine are not both played: a routine given wins.
+      // A dance and a routine are not both played. A routine given wins; a dance given alone ends the routine playing now.
       if (next.routine) next.dance = null;
+      else if (asked.dance && asked.routine === undefined) next.routine = null;
       change(next);
     },
   };

@@ -1,5 +1,8 @@
 import { useState } from 'react';
-import { defineHead, defineFeeling, defineGesture, FEELING_NAMES } from 'visi-react';
+import { defineHead, defineFeeling, defineGesture, FEELING_NAMES, HEAD_NAMES } from 'visi-react';
+
+// Visi's own heads, read before any saved head is made. A head saved under one of these names would replace it and could stop a character from fitting its body.
+const BUILT_IN_HEADS = new Set(HEAD_NAMES);
 import { allowed } from 'visi-core/parts/figure.ts';
 import { isTalking } from 'visi-core/activities.ts';
 import { FEELINGS } from 'visi-core/feelings.ts';
@@ -36,7 +39,10 @@ export function loadLab() {
       }
     }
   };
-  each(lab.heads, (name, shape) => defineHead(name, shape));
+  each(lab.heads, (name, shape) => {
+    if (BUILT_IN_HEADS.has(name)) throw new Error(`${name} is one of Visi's own heads`);
+    defineHead(name, shape);
+  });
   each(lab.feelings, (name, f) => defineFeeling(name, f.tune, f.at, f.from));
   each(lab.gestures, (name, g) => defineGesture(name, g));
 }
@@ -130,6 +136,10 @@ export function Studio({ visi, tune, setTune, say, onLab, feeling, setFeeling })
   const applyHead = (next, name = headName) => {
     const n = slug(name) || 'my-head';
     setShape(next);
+    if (BUILT_IN_HEADS.has(n)) {
+      say('Pick another name', `${n} is one of Visi's own heads. Give yours a new name.`);
+      return;
+    }
     defineHead(n, next);
     if (allowed(n, tune.body)) {
       if (tune.head !== n) setTune({ head: n });
@@ -139,6 +149,10 @@ export function Studio({ visi, tune, setTune, say, onLab, feeling, setFeeling })
   };
   const saveHead = () => {
     const n = slug(headName) || 'my-head';
+    if (BUILT_IN_HEADS.has(n)) {
+      say('Not saved', `${n} is one of Visi's own heads. Give yours a new name.`);
+      return;
+    }
     // Made now too, so a renamed or untouched head shows in the list before a reload.
     defineHead(n, shape);
     if (save({ ...lab, heads: { ...lab.heads, [n]: shape } })) say('Head saved', `${n} is in Tune → Head for every character.`);

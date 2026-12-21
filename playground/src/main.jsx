@@ -228,7 +228,7 @@ function App() {
     if (prev.current && prev.current.figure === figure) {
       const s = prev.current.visi.state;
       // Everything it was doing carries over: its hands, its ball, its dance.
-      v.load({ activity: s.activity, form: s.form, spikiness: s.spikiness, hands: s.hands, pointAt: s.pointAt, handShape: s.handShape, ball: s.ball, dance: s.dance, routine: s.routine, talkingHands: s.talkingHands });
+      v.load({ activity: s.activity, form: s.form, spikiness: s.spikiness, hands: s.hands, pointAt: s.pointAt, handShape: s.handShape, ball: s.ball, dance: s.dance, routine: s.routine, talkingHands: s.talkingHands, mouth: s.mouth, mouthStyle: s.mouthStyle, handsUntil: s.handsUntil });
     }
     return v;
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -350,7 +350,27 @@ function App() {
     setCaption({ title: 'Tune reset', text: `${pretty(figure)} is back to how it came.` });
   };
 
+  // The end of a Say hi. Any later activity, greeting, reset or new store calls it off, so it never undoes them.
+  const greetingEnd = useRef(null);
+  const endGreeting = () => {
+    if (greetingEnd.current) clearTimeout(greetingEnd.current);
+    greetingEnd.current = null;
+  };
+  useEffect(() => endGreeting, [visi]);
+  const sayHi = () => {
+    endGreeting();
+    visi.speak();
+    visi.feel('warm', { over: 0.4, hold: 3 });
+    visi.hands('wave', { hold: 2.2 });
+    const store = visi;
+    greetingEnd.current = setTimeout(() => {
+      greetingEnd.current = null;
+      if (store.state.activity === 'speaking') store.idle();
+    }, 3000);
+    setCaption({ title: 'Say hi', text: 'It says hi and waves. When the hello is over the hand drops by itself.' });
+  };
   const doActivity = (a) => {
+    endGreeting();
     a.run(visi);
     setCaption({ title: a.label, text: a.says });
   };
@@ -371,6 +391,7 @@ function App() {
     setCaption({ title: f === 'ball' ? 'Ball' : 'Figure', text: f === 'ball' ? 'It folds into a glowing ball.' : 'It stands as a full figure.' });
   };
   const reset = () => {
+    endGreeting();
     tourId.current += 1;
     setTouring(false);
     visi.idle();
@@ -562,13 +583,7 @@ function App() {
             <h2>Hands</h2>
             <Chips items={POSE_NAMES} active={state.hands} onPick={(h) => { visi.hands(h); setCaption({ title: pretty(h), text: POSES[h]?.means ? `Hands: ${POSES[h].means}.` : 'Hands made in the studio.' }); }} />
             <div className="chips">
-              <button className="chip" onClick={() => {
-                visi.speak();
-                visi.feel('warm', { over: 0.4, hold: 3 });
-                visi.hands('wave', { hold: 2.2 });
-                setTimeout(() => visi.idle(), 3000);
-                setCaption({ title: 'Say hi', text: 'It says hi and waves. When the hello is over the hand drops by itself.' });
-              }}>Say hi</button>
+              <button className="chip" onClick={sayHi}>Say hi</button>
             </div>
             <label className="lbl">Mouth</label>
             <Chips items={['open', 'line']} active={state.mouthStyle} onPick={(s) => { visi.mouth(true); visi.mouthStyle(s); setCaption({ title: s === 'line' ? 'Line mouth' : 'Open mouth', text: s === 'line' ? 'A white line that never opens. On each word it stretches and smiles.' : 'A line at rest. Talking, it opens with the sound, syllable by syllable.' }); }} />

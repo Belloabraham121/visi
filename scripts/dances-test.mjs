@@ -143,6 +143,31 @@ check("routine() refuses an empty list", /at least one dance/.test(thrown(() => 
   z.hands("think");
   await new Promise((resolve) => setTimeout(resolve, 350));
   check("a new pose stops the old pose's drop", z.state.hands === "think");
+  // A bad point leaves a held pose and its timer alone.
+  const q = createVisi({ figure: "visitor" });
+  q.hands("wave", { hold: 0.2 });
+  thrown(() => q.point({ x: NaN, y: 0 }));
+  await new Promise((resolve) => setTimeout(resolve, 350));
+  check("a bad point leaves the held pose's drop running", q.state.hands === "away");
+  // Loading the hands stops an old timer; a saved one still to run starts again in a new store.
+  const r = createVisi({ figure: "visitor" });
+  r.hands("wave", { hold: 0.2 });
+  r.load({ hands: "wave", pointAt: null });
+  await new Promise((resolve) => setTimeout(resolve, 350));
+  check("loading the hands stops the old pose's drop", r.state.hands === "wave");
+  const s0 = createVisi({ figure: "visitor" });
+  s0.hands("wave", { hold: 0.2 });
+  const moved = createVisi({ figure: "visitor" });
+  moved.load({ hands: s0.state.hands, handsUntil: s0.state.handsUntil });
+  await new Promise((resolve) => setTimeout(resolve, 350));
+  check("a held pose carried to a new store still drops", moved.state.hands === "away");
+  const t0 = createVisi({ figure: "visitor" });
+  t0.setBall({ shape: "gem" });
+  t0.load({ ball: { shape: undefined } });
+  check("an undefined ball part keeps its value", t0.state.ball.shape === "gem");
+  t0.routine("party");
+  t0.load({ dance: "groove" });
+  check("loading a dance alone ends the routine", t0.state.dance === "groove" && t0.state.routine === null);
   const quick = expressTool(createVisi({ figure: "visitor" }));
   check("the tool says quick signs drop by themselves", quick.schema.properties.hands.description.includes("drop by themselves"));
   const { mouthGoal } = await import(new URL("mouth.ts", dir));
