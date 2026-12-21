@@ -736,6 +736,8 @@ void main() {
     vec3 nL;
     vec4 right = handLayer(p, uHandR, uFingerR, uThumbR * vec4(1.0, 1.0, 1.0, keep), -1.0, px, dR, nR);
     vec4 left = handLayer(p, uHandL, uFingerL, uThumbL * vec4(1.0, 1.0, 1.0, keep), 1.0, px, dL, nL);
+    // The nearest hand's distance counts even outside its cover, so outline looks draw a stroke round a lone hand.
+    handDist = min(dR, dL);
     for (int k = 0; k < 2; k++) {
       vec4 h = k == 0 ? right : left;
       if (h.a > 0.0) {

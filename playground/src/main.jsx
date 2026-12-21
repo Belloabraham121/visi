@@ -223,12 +223,20 @@ function App() {
 
   // a new store only when the figure or the colours change; head, body, spikes and mood change in place
   const prev = useRef(null);
+  // True while a live call or a Say hi owns what it is doing. Both end when the store is replaced.
+  const owned = useRef(false);
+  // True when the form was picked by hand since the last activity.
+  const formByHand = useRef(false);
   const visi = useMemo(() => {
     const v = createVisi({ head: tune.head, body: tune.body, followPointer: false, ...(colours ? { colours } : {}) });
     if (prev.current && prev.current.figure === figure) {
       const s = prev.current.visi.state;
+      // A call or greeting ends with the old store, so the new one rests instead of talking for ever.
+      const activity = owned.current ? 'idle' : s.activity;
+      // Working that has not folded into the ball yet is left to fold in the new store. A form chosen by hand is kept.
+      const form = activity === 'working' && s.form === 'figure' && !formByHand.current ? undefined : s.form;
       // Everything it was doing carries over: its hands, its ball, its dance.
-      v.load({ activity: s.activity, form: s.form, spikiness: s.spikiness, hands: s.hands, pointAt: s.pointAt, handShape: s.handShape, ball: s.ball, dance: s.dance, routine: s.routine, talkingHands: s.talkingHands, mouth: s.mouth, mouthStyle: s.mouthStyle, handsUntil: s.handsUntil });
+      v.load({ activity, form, spikiness: s.spikiness, hands: s.hands, pointAt: s.pointAt, handShape: s.handShape, ball: s.ball, dance: s.dance, routine: s.routine, talkingHands: s.talkingHands, mouth: s.mouth, mouthStyle: s.mouthStyle, handsUntil: s.handsUntil });
     }
     return v;
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -284,6 +292,7 @@ function App() {
     }
     setLiveLog([]);
     setLiveOn(true);
+    owned.current = true;
     const start = { cancelled: false, ended: false };
     starting.current = start;
     let call = null;
@@ -294,6 +303,7 @@ function App() {
         if (event.kind === 'ended') {
           start.ended = true;
           if (call && live.current === call) live.current = null;
+          owned.current = false;
           setLiveOn(false);
         }
       }, liveSettings);
@@ -302,6 +312,7 @@ function App() {
       if (start.cancelled) call.stop();
     } catch (error) {
       hear({ kind: 'error', text: error.message });
+      owned.current = false;
       setLiveOn(false);
     } finally {
       starting.current = null;
@@ -330,8 +341,17 @@ function App() {
 
   // a new store (new colours) shows the feeling that was picked, at once
   const feelingRef = useRef('neutral');
+  // Only new colours on the same character keep the feeling; a new character starts neutral.
+  const replayFigure = useRef(figure);
   useEffect(() => {
-    if (feelingRef.current !== 'neutral') visi.feel(feelingRef.current, { over: 0.2 });
+    if (replayFigure.current === figure && feelingRef.current !== 'neutral') visi.feel(feelingRef.current, { over: 0.2 });
+    replayFigure.current = figure;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visi]);
+  // A new store ends the tour, whose steps would act on the old one.
+  useEffect(() => () => {
+    tourId.current += 1;
+    setTouring(false);
   }, [visi]);
 
   useEffect(() => {
@@ -355,6 +375,7 @@ function App() {
   const endGreeting = () => {
     if (greetingEnd.current) clearTimeout(greetingEnd.current);
     greetingEnd.current = null;
+    if (!live.current && !starting.current) owned.current = false;
   };
   useEffect(() => endGreeting, [visi]);
   const sayHi = () => {
@@ -363,14 +384,17 @@ function App() {
     visi.feel('warm', { over: 0.4, hold: 3 });
     visi.hands('wave', { hold: 2.2 });
     const store = visi;
+    owned.current = true;
     greetingEnd.current = setTimeout(() => {
       greetingEnd.current = null;
+      if (!live.current && !starting.current) owned.current = false;
       if (store.state.activity === 'speaking') store.idle();
     }, 3000);
     setCaption({ title: 'Say hi', text: 'It says hi and waves. When the hello is over the hand drops by itself.' });
   };
   const doActivity = (a) => {
     endGreeting();
+    formByHand.current = false;
     a.run(visi);
     setCaption({ title: a.label, text: a.says });
   };
@@ -387,6 +411,7 @@ function App() {
     setCaption({ title: pretty(g), text: `${GESTURES[g] ?? 'Made in the studio.'} It plays while it talks.` });
   };
   const doForm = (f) => {
+    formByHand.current = true;
     visi.form(f);
     setCaption({ title: f === 'ball' ? 'Ball' : 'Figure', text: f === 'ball' ? 'It folds into a glowing ball.' : 'It stands as a full figure.' });
   };
@@ -598,7 +623,7 @@ function App() {
               setCaption({ title: pretty(d), text: `Dance: ${DANCES[d].means}, at 112 beats a minute.` });
             }} />
             <label className="lbl">Routine</label>
-            <Chips items={ROUTINE_NAMES} active={ROUTINE_NAMES.find((r) => ROUTINES[r] === state.routine)} onPick={(r) => {
+            <Chips items={ROUTINE_NAMES} active={ROUTINE_NAMES.find((r) => JSON.stringify(ROUTINES[r]) === JSON.stringify(state.routine))} onPick={(r) => {
               visi.routine(r);
               setCaption({ title: pretty(r), text: `Routine: ${ROUTINES[r].map((s) => pretty(s.dance)).join(', then ')}. It loops, and each dance blends into the next.` });
             }} />

@@ -168,6 +168,16 @@ check("routine() refuses an empty list", /at least one dance/.test(thrown(() => 
   t0.routine("party");
   t0.load({ dance: "groove" });
   check("loading a dance alone ends the routine", t0.state.dance === "groove" && t0.state.routine === null);
+  const u = createVisi({ figure: "visitor" });
+  u.point({ x: 1, y: 0 });
+  u.load({ hands: "wave", pointAt: null, handsUntil: Date.now() + 200 });
+  await new Promise((resolve) => setTimeout(resolve, 350));
+  check("a held wave loaded over a point still drops", u.state.hands === "away" && u.state.pointAt === null);
+  const w0 = createVisi({ figure: "visitor" });
+  w0.work();
+  w0.load({ dance: "groove" });
+  await new Promise((resolve) => setTimeout(resolve, 900));
+  check("loading a dance calls off the ball booked for working", w0.state.form === "figure");
   const quick = expressTool(createVisi({ figure: "visitor" }));
   check("the tool says quick signs drop by themselves", quick.schema.properties.hands.description.includes("drop by themselves"));
   const { mouthGoal } = await import(new URL("mouth.ts", dir));

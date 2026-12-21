@@ -574,7 +574,7 @@ export function createVisi<Name extends string = never>(options: VisiOptions<Nam
       if (asked.pointAt !== undefined) next.pointAt = asked.pointAt === null ? null : { x: Math.max(-1, Math.min(1, asked.pointAt.x)), y: Math.max(-1, Math.min(1, asked.pointAt.y)) };
       // Loading the hands takes them over: an old pose's timer stops, and a saved one still to run starts again.
       if (asked.hands !== undefined || asked.pointAt !== undefined || asked.handsUntil !== undefined) {
-        const until = typeof asked.handsUntil === "number" && asked.handsUntil > Date.now() && (next.pointAt ?? state.pointAt) === null ? asked.handsUntil : null;
+        const until = typeof asked.handsUntil === "number" && asked.handsUntil > Date.now() && (next.pointAt !== undefined ? next.pointAt : state.pointAt) === null ? asked.handsUntil : null;
         next.handsUntil = until;
         lowerAt(until, next.hands ?? state.hands);
       }
@@ -592,6 +592,11 @@ export function createVisi<Name extends string = never>(options: VisiOptions<Nam
       // A dance and a routine are not both played. A routine given wins; a dance given alone ends the routine playing now.
       if (next.routine) next.dance = null;
       else if (asked.dance && asked.routine === undefined) next.routine = null;
+      // Dancing needs the figure, so a ball booked for working is called off, as dance() and routine() do.
+      if ((asked.dance || asked.routine) && gathering) {
+        clearTimeout(gathering);
+        gathering = null;
+      }
       change(next);
     },
   };
