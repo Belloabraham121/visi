@@ -32,7 +32,7 @@ uniform vec2 uHandBack;   // which side each hand shows, right and left: 0 the p
 float handBackNow = 0.0;
 // Set by handAt too: how wide the hand being drawn looks (1 palm on, smaller side-on).
 float handWidthNow = 1.0;
-// Set by handShape: how much of the hand shows at this point, 1 everywhere but the end of the wrist, which fades out.
+// How much of the hand shows at a point, for a part that fades out. Every part shows in full now.
 float handFadeNow = 1.0;
 
 // The numbers of a hand shape: palm half-size and roundness, finger count, length, thickness and spacing, thumb length and thickness.
@@ -94,21 +94,20 @@ vec2 handShape(vec2 q, vec4 curl, vec4 thumb) {
     return vec2(d, d2 - d1);
   }
   HandForm f = handForm(shape);
-  // The palm is wider across the knuckles than at the wrist, with the soft mound at the thumb's root.
+  // The palm is wider across the knuckles than at its heel, with the soft mound at the thumb's root.
   float across = clamp((q.y + f.palm.y) / (2.0 * f.palm.y), 0.0, 1.0);
   float taper = mix(0.84, 1.04, across);
   float palm = handBox(vec2(q.x / taper, q.y), f.palm, f.round_) * taper;
   if (f.fingers > 0.5) palm = handSmin(palm, length(q - vec2(-f.palm.x * 0.5, -f.palm.y * 0.35)) - 0.016 * f.thumbThick, 0.008);
-  // A short wrist below the palm that fades out, so the hand has somewhere to come from.
+  // No wrist: the heel of the hand is one round curve, like a glove's.
   if (f.fingers > 0.5 || shape > 1.5 && shape < 2.5) {
-    float wrist = handCapsule(q, vec2(0.002, -f.palm.y + 0.006), vec2(0.004, -f.palm.y - 0.024), f.palm.x * 0.7);
-    palm = handSmin(palm, wrist, 0.008);
-    handFadeNow = smoothstep(-f.palm.y - 0.026, -f.palm.y - 0.006, q.y);
+    float heel = length(vec2(q.x * 1.05, q.y + f.palm.y * 0.3)) - f.palm.x * 0.98;
+    palm = handSmin(max(palm, -(q.y + f.palm.y * 0.3)), heel, 0.01);
   }
   float d = palm;
   float d1 = palm;
   float d2 = 1.0;
-  // The outline of each finger folded over the palm, so a fist shows where its fingers lie.
+  // Lines drawn over the hand: none, so every pose stays clean. Only the gaps between fingers show.
   float fold = 1.0;
   // Mitten: the four fingers are one piece; it curls as far as the fingers do on average.
   if (shape > 1.5 && shape < 2.5) {
@@ -145,13 +144,10 @@ vec2 handShape(vec2 q, vec4 curl, vec4 thumb) {
       vec2 j2 = j1 + (up * cos(b2) + out_ * sin(b2)) * len * 0.30;
       vec2 tip = j2 + (up * cos(b3) + out_ * sin(b3)) * len * 0.24;
       float fing = handCapsule(q, base, j1, r);
-      fing = handSmin(fing, handCapsule(q, j1, j2, r * 0.93), 0.002);
-      fing = handSmin(fing, handCapsule(q, j2, tip, r * mix(0.86, 0.95, c) * mix(1.0, f.tip, 1.0 - c)), 0.002);
+      fing = handSmin(fing, handCapsule(q, j1, j2, r * 0.97), 0.007);
+      fing = handSmin(fing, handCapsule(q, j2, tip, r * mix(0.92, 0.97, c) * mix(1.0, f.tip, 1.0 - c)), 0.007);
       if (fing < d1) { d2 = d1; d1 = fing; } else if (fing < d2) { d2 = fing; }
       d = handSmin(d, fing, 0.005);
-      // Facing the viewer, the outer bones of a curled finger lie over the palm; their outlines show where they are.
-      // From the back they are hidden behind the knuckles.
-      if (c > 0.55 && handBackNow < 0.5) fold = min(fold, abs(min(handCapsule(q, j1, j2, r * 0.93), handCapsule(q, j2, tip, r * 0.9))) + 0.004 * (1.0 - c));
     }
   }
   if (f.thumbLen > 0.01) {
@@ -164,10 +160,9 @@ vec2 handShape(vec2 q, vec4 curl, vec4 thumb) {
     float a2 = ta - bend;
     vec2 t1 = tbase + vec2(-sin(a1), cos(a1)) * 0.02 * f.thumbLen;
     vec2 t2 = t1 + vec2(-sin(a2), cos(a2)) * 0.017 * f.thumbLen;
-    float th = handSmin(handCapsule(q, tbase, t1, 0.009 * f.thumbThick), handCapsule(q, t1, t2, 0.0078 * f.thumbThick), 0.002);
+    float th = handSmin(handCapsule(q, tbase, t1, 0.009 * f.thumbThick), handCapsule(q, t1, t2, 0.0084 * f.thumbThick), 0.007);
     if (th < d1) { d2 = d1; d1 = th; } else if (th < d2) { d2 = th; }
     d = handSmin(d, th, 0.006);
-    if (thumb.x > 0.5 && handBackNow < 0.5) fold = min(fold, abs(handCapsule(q, t1, t2, 0.0078 * f.thumbThick)) + 0.003 * (1.0 - thumb.x));
   }
   return vec2(d, min(d2 - d1, fold));
 }
