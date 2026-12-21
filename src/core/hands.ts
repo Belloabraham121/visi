@@ -74,6 +74,17 @@ export const POSES = {
   "cover-mouth": { left: away(1.1), right: hand({ on: "head", x: 0.1, y: -0.55, turn: 85, curl: [0.1, 0.1, 0.15, 0.2], thumb: 0.2, spread: 0.1, back: 1 }), motion: "none", means: "startled, oh no" },
   facepalm: { left: away(1.1), right: hand({ on: "head", x: 0.15, y: 0.15, turn: 160, curl: [0.2, 0.2, 0.25, 0.3], thumb: 0.3, spread: 0.2, size: 1.1, back: 1 }), motion: "none", means: "a small mistake" },
   "your-turn": { left: away(1.1), right: hand({ x: 1.25, y: -0.08, turn: -70, spread: 0.2, thumbAngle: 40, back: 1, width: 0.8 }), motion: "none", means: "over to you, your turn" },
+  // The first finger curls round to meet the thumb in a ring; the other three stand up and fan a little.
+  ok: { left: away(1.1), right: hand({ x: 1.2, y: 0.05, turn: -15, curl: [0.72, 0.1, 0.12, 0.16], thumb: 0.55, thumbAngle: 55, spread: 0.5, width: 0.72 }), motion: "bob", means: "okay, perfect, all good" },
+  peace: { left: away(1.1), right: hand({ x: 1.2, y: 0.08, turn: -8, curl: [0, 0, 1, 1], thumb: 1, thumbAngle: 30, spread: 0.7 }), motion: "bob", means: "peace, hi, two" },
+  // Thumb and little finger out, the middle three folded: hang loose.
+  shaka: { left: away(1.1), right: hand({ x: 1.2, y: 0.02, turn: -20, curl: [1, 1, 1, 0], thumb: 0, thumbAngle: 85, spread: 0.6 }), motion: "wave", means: "hang loose, no worries" },
+  // The thumbs-up fist turned over.
+  "thumbs-down": { left: away(1.1), right: hand({ x: 1.15, y: -0.08, turn: 90, curl: FIST, thumb: 0, thumbAngle: 90, spread: 0 }), motion: "bob", means: "no, not good, that is wrong" },
+  // Side-on, the first finger and thumb held a little apart: just a little bit.
+  "a-little": { left: away(1.1), right: hand({ x: 1.15, y: 0.0, turn: -15, curl: [0.35, 0.85, 0.9, 0.95], thumb: 0.25, thumbAngle: 70, spread: 0, width: 0.55 }), motion: "none", means: "a little bit, almost, so close" },
+  // A fist held up by the shoulder: let us do this.
+  fist: { left: away(1.1), right: hand({ x: 1.2, y: 0.0, turn: 5, curl: FIST, thumb: 0.9, spread: 0 }), motion: "bob", means: "determined, let us do this, power" },
   cheer: { left: hand({ x: 1.3, y: 0.22, turn: 10, curl: FIST, thumb: 0.7, spread: 0 }), right: hand({ x: 1.3, y: 0.22, turn: 10, curl: FIST, thumb: 0.7, spread: 0 }), motion: "bob", means: "yes, we did it" },
 } as const satisfies Record<string, Pose>;
 

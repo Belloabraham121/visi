@@ -30,6 +30,10 @@ uniform vec2 uHandWidth;  // how wide each hand looks, right and left: 1 palm on
 uniform vec2 uHandBack;   // which side each hand shows, right and left: 0 the palm, 1 the back. Between, it is turning over
 // Set by handAt for the hand being drawn: 1 while it shows its back.
 float handBackNow = 0.0;
+// Set by handAt too: how wide the hand being drawn looks (1 palm on, smaller side-on).
+float handWidthNow = 1.0;
+// Set by handShape: how much of the hand shows at this point, 1 everywhere but the end of the wrist, which fades out.
+float handFadeNow = 1.0;
 
 // The numbers of a hand shape: palm half-size and roundness, finger count, length, thickness and spacing, thumb length and thickness.
 struct HandForm { vec2 palm; float round_; float fingers; float len; float thick; float space; float tip; float thumbLen; float thumbThick; };
@@ -90,7 +94,17 @@ vec2 handShape(vec2 q, vec4 curl, vec4 thumb) {
     return vec2(d, d2 - d1);
   }
   HandForm f = handForm(shape);
-  float palm = handBox(q, f.palm, f.round_);
+  // The palm is wider across the knuckles than at the wrist, with the soft mound at the thumb's root.
+  float across = clamp((q.y + f.palm.y) / (2.0 * f.palm.y), 0.0, 1.0);
+  float taper = mix(0.84, 1.04, across);
+  float palm = handBox(vec2(q.x / taper, q.y), f.palm, f.round_) * taper;
+  if (f.fingers > 0.5) palm = handSmin(palm, length(q - vec2(-f.palm.x * 0.5, -f.palm.y * 0.35)) - 0.016 * f.thumbThick, 0.008);
+  // A short wrist below the palm that fades out, so the hand has somewhere to come from.
+  if (f.fingers > 0.5 || shape > 1.5 && shape < 2.5) {
+    float wrist = handCapsule(q, vec2(0.002, -f.palm.y + 0.006), vec2(0.004, -f.palm.y - 0.024), f.palm.x * 0.7);
+    palm = handSmin(palm, wrist, 0.008);
+    handFadeNow = smoothstep(-f.palm.y - 0.026, -f.palm.y - 0.006, q.y);
+  }
   float d = palm;
   float d1 = palm;
   float d2 = 1.0;
@@ -104,37 +118,56 @@ vec2 handShape(vec2 q, vec4 curl, vec4 thumb) {
     d = handSmin(d, mitt, 0.006);
     d1 = d;
   } else if (f.fingers > 0.5) {
+    // Turned side-on, a curling finger is seen bending: its tip swings out towards the palm's side. Facing the viewer
+    // it is seen end-on, shortening and folding down over the palm. 'swing' is how much of the bend shows sideways,
+    // in this frame, where x is later squeezed by the hand's width.
+    float w = clamp(handWidthNow, 0.2, 1.0);
+    float swing = sqrt(max(0.0, 1.0 - w * w)) / w;
     for (int i = 0; i < 4; i++) {
       float fi = float(i);
       if (fi > f.fingers - 0.5) break;
-      float c = i == 0 ? curl.x : (i == 1 ? curl.y : (i == 2 ? curl.z : curl.w));
+      // Never quite straight: a resting finger has a slight curve.
+      float c = 0.06 + 0.94 * (i == 0 ? curl.x : (i == 1 ? curl.y : (i == 2 ? curl.z : curl.w)));
       float own = f.fingers < 3.5 ? 0.042 : (i == 0 ? 0.04 : (i == 1 ? 0.045 : (i == 2 ? 0.042 : 0.034)));
       float len = own * f.len;
       float r = (i == 3 ? 0.0066 : 0.0076) * f.thick;
       float mid = 0.5 * (f.fingers - 1.0);
-      float a = (fi - mid) * 0.2 * thumb.z * (1.0 - c);
-      vec2 base = vec2((fi - mid) * 0.0143 * f.space, f.palm.y - 0.008);
-      vec2 dir = vec2(sin(a), cos(a));
-      // A finger bends at its knuckle. Seen from the front, a curled finger is a short knuckle on top
-      // and its outer half folded down over the palm, so a fist shows a row of knuckles and fingers lying across it.
-      vec2 knuckle = base + dir * len * 0.55 * (1.0 - 0.75 * c);
-      vec2 tip = knuckle + dir * len * 0.45 * cos(c * 3.0);
-      // A tapering finger is two pieces: full width near the palm, thinner towards the tip.
-      float fing = handCapsule(q, base, knuckle, r);
-      fing = handSmin(fing, handCapsule(q, knuckle, tip, mix(r * f.tip, r * 0.95, c)), 0.003 * (1.0 - c));
+      float a = (fi - mid) * (0.05 + 0.2 * thumb.z) * (1.0 - c);
+      // The knuckles sit on a gentle arch, the middle ones highest.
+      vec2 base = vec2((fi - mid) * 0.0143 * f.space, f.palm.y - 0.007 - 0.0025 * (fi - mid) * (fi - mid));
+      vec2 up = vec2(sin(a), cos(a));
+      vec2 out_ = vec2(-up.y, up.x) * swing;
+      // Three bones, each bending a little more than the last: a fist at full curl, a hook side-on.
+      float b1 = 1.05 * c;
+      float b2 = b1 + 1.25 * c;
+      float b3 = b2 + 0.85 * c;
+      vec2 j1 = base + (up * cos(b1) + out_ * sin(b1)) * len * 0.46;
+      vec2 j2 = j1 + (up * cos(b2) + out_ * sin(b2)) * len * 0.30;
+      vec2 tip = j2 + (up * cos(b3) + out_ * sin(b3)) * len * 0.24;
+      float fing = handCapsule(q, base, j1, r);
+      fing = handSmin(fing, handCapsule(q, j1, j2, r * 0.93), 0.002);
+      fing = handSmin(fing, handCapsule(q, j2, tip, r * mix(0.86, 0.95, c) * mix(1.0, f.tip, 1.0 - c)), 0.002);
       if (fing < d1) { d2 = d1; d1 = fing; } else if (fing < d2) { d2 = fing; }
       d = handSmin(d, fing, 0.005);
-      // From the back the folded fingers are hidden behind the knuckles.
-      if (c > 0.55 && handBackNow < 0.5) fold = min(fold, abs(handCapsule(q, knuckle, tip, r * 0.95)) + 0.004 * (1.0 - c));
+      // Facing the viewer, the outer bones of a curled finger lie over the palm; their outlines show where they are.
+      // From the back they are hidden behind the knuckles.
+      if (c > 0.55 && handBackNow < 0.5) fold = min(fold, abs(min(handCapsule(q, j1, j2, r * 0.93), handCapsule(q, j2, tip, r * 0.9))) + 0.004 * (1.0 - c));
     }
   }
   if (f.thumbLen > 0.01) {
+    // The thumb has two bones from low on the palm's side. Curling, it swings in across the palm,
+    // so in a fist it lies over the folded fingers.
     float ta = thumb.y;
-    vec2 tbase = vec2(-f.palm.x + 0.005, -0.008);
-    vec2 tdir = vec2(-sin(ta), cos(ta));
-    float th = handCapsule(q, tbase, tbase + tdir * 0.032 * f.thumbLen * (1.0 - 0.55 * thumb.x), 0.0085 * f.thumbThick);
+    float bend = 1.45 * thumb.x;
+    vec2 tbase = vec2(-f.palm.x + 0.006, -0.012);
+    float a1 = ta - 0.35 * bend;
+    float a2 = ta - bend;
+    vec2 t1 = tbase + vec2(-sin(a1), cos(a1)) * 0.02 * f.thumbLen;
+    vec2 t2 = t1 + vec2(-sin(a2), cos(a2)) * 0.017 * f.thumbLen;
+    float th = handSmin(handCapsule(q, tbase, t1, 0.009 * f.thumbThick), handCapsule(q, t1, t2, 0.0078 * f.thumbThick), 0.002);
     if (th < d1) { d2 = d1; d1 = th; } else if (th < d2) { d2 = th; }
     d = handSmin(d, th, 0.006);
+    if (thumb.x > 0.5 && handBackNow < 0.5) fold = min(fold, abs(handCapsule(q, t1, t2, 0.0078 * f.thumbThick)) + 0.003 * (1.0 - thumb.x));
   }
   return vec2(d, min(d2 - d1, fold));
 }
@@ -155,6 +188,8 @@ vec2 handAt(vec2 p, vec4 at, vec4 curl, vec4 thumb, float mirror) {
   // Turned side-on, the hand narrows across its palm.
   float width = clamp((mirror > 0.0 ? uHandWidth.y : uHandWidth.x) * max(0.3, abs(1.0 - 2.0 * back)), 0.2, 1.5);
   q.x /= width;
+  handWidthNow = width;
+  handFadeNow = 1.0;
   vec2 h = handShape(q, curl, thumb);
   return vec2(h.x * at.w * min(width, 1.0), h.y * at.w);
 }
@@ -166,10 +201,11 @@ vec4 handLayer(vec2 p, vec4 at, vec4 curl, vec4 thumb, float mirror, float px, o
   float show = thumb.w;
   if (show <= 0.001 || length(p - at.xy) > 0.11 * at.w) return vec4(0.0);
   vec2 h = handAt(p, at, curl, thumb, mirror);
+  float fade = handFadeNow;
   float d = h.x;
   dist = d;
   float edge = max(1.2 * px, 0.0015);
-  float alpha = (1.0 - smoothstep(-edge, edge * 0.25, d)) * show;
+  float alpha = (1.0 - smoothstep(-edge, edge * 0.25, d)) * show * fade;
   if (alpha <= 0.0) return vec4(0.0);
   // Puffy: near its outline the surface turns away, so the light falls off there.
   const float e = 0.0015;
