@@ -1,0 +1,38 @@
+// The mouth: its shape from the feeling and how open it is from the voice. No React, no DOM.
+import type { Pad } from "./types.ts";
+
+/** How the mouth is drawn. Each number runs 0 to 1, except curve, -1 (a frown) to 1 (a smile). */
+export type MouthShape = {
+  /** How open: 0 a line, 1 wide open. */
+  open: number;
+  /** -1 the corners down, 0 straight, 1 a smile. */
+  curve: number;
+  /** 1 a round "o", as when startled. */
+  round: number;
+  /** The short lines at the corners where a smiling cheek lifts. */
+  lines: number;
+  /** A tight, pressed mouth, as when cross: it opens less. */
+  press: number;
+};
+
+const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
+const smooth = (a: number, b: number, v: number) => {
+  const t = clamp01((v - a) / (b - a));
+  return t * t * (3 - 2 * t);
+};
+
+/**
+ * The mouth a feeling makes, with the voice's beat (0 between words, 1 on a loud one) opening it.
+ * Happy smiles and shows the cheek lines; sad turns the corners down; startled makes an "o"; cross presses it thin.
+ */
+export function mouthGoal(feel: Pad, beat: number): MouthShape {
+  const { pleasure, arousal, dominance } = feel;
+  const curve = Math.max(-1, Math.min(1, 0.95 * pleasure + 0.08));
+  const round = clamp01((arousal - 0.35) * 1.6) * clamp01(-dominance * 1.3) * (pleasure > 0.5 ? 0.55 : 1);
+  const press = clamp01(-pleasure) * clamp01(arousal + 0.2) * clamp01(dominance + 0.6);
+  const lines = smooth(0.35, 0.85, curve) * (1 - round);
+  // At rest a happy, lively face grins a little open, and a surprised one stays open.
+  const rest = 0.45 * clamp01(pleasure) * clamp01(arousal) + 0.6 * round;
+  const open = clamp01(rest + clamp01(beat) * (0.75 - 0.35 * press));
+  return { open, curve, round, lines, press };
+}

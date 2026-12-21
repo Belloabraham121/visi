@@ -145,6 +145,13 @@ check("routine() refuses an empty list", /at least one dance/.test(thrown(() => 
   check("a new pose stops the old pose's drop", z.state.hands === "think");
   const quick = expressTool(createVisi({ figure: "visitor" }));
   check("the tool says quick signs drop by themselves", quick.schema.properties.hands.description.includes("drop by themselves"));
+  const { mouthGoal } = await import(new URL("mouth.ts", dir));
+  const { PAD_POINTS: P } = await import(new URL("pad.ts", dir));
+  check("a happy mouth smiles with cheek lines", mouthGoal(P.delighted, 0).curve > 0.8 && mouthGoal(P.delighted, 0).lines > 0.8);
+  check("a sad mouth turns down", mouthGoal(P.sad, 0).curve < -0.3);
+  check("a startled mouth is an o", mouthGoal(P.startled, 0).round > 0.9);
+  check("a cross mouth is pressed", mouthGoal(P.angry, 0).press > 0.7);
+  check("a loud word opens the mouth", mouthGoal(P.neutral, 1).open > mouthGoal(P.neutral, 0).open + 0.5);
   check("a feeling cannot take another feeling's point", /already sits at that point/.test(thrown(() => defineFeeling("copy-of-neutral", {}, { pleasure: 0, arousal: 0, dominance: 0 })) ?? ""));
 }
 

@@ -15,3 +15,4 @@ export { LOOKS, LOOK_NAMES, LOOK_TIERS, type LookName } from "../core/shader/loo
 export { POSES, POSE_NAMES, HAND_SHAPE_NAMES, TALK_GESTURE_NAMES, TALK_MOODS, talkMood, HAND_REACH, definePose, type PoseName, type Pose, type HandPose, type HandShapeName, type TalkGestureName, type TalkMood } from "../core/hands.ts";
 export { BALL_SHAPE_NAMES, BALL_SURFACE_NAMES, BALL_MOTION_NAMES, type BallLook, type BallShapeName, type BallSurfaceName, type BallMotionName } from "../core/balls.ts";
 export { DANCES, DANCE_NAMES, DANCE_BPM, danceAt, ROUTINES, ROUTINE_NAMES, routineAt, routineDanceAt, type DanceName, type DanceMove, type Routine, type RoutineStep, type RoutineName } from "../core/dances.ts";
+export { mouthGoal, type MouthShape } from "../core/mouth.ts";

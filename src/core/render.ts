@@ -12,6 +12,7 @@ import { melting, newMelt } from "./melt.ts";
 import { feelingAt, feelingsFor } from "./pad.ts";
 import { labStamp } from "./lab.ts";
 import { feelingsWith } from "./colours.ts";
+import { mouthGoal } from "./mouth.ts";
 import { danceAt, routineAt, type DanceName, type Routine } from "./dances.ts";
 import { BALL_BOUNDS, BALL_DEFAULT, BALL_MOTIONS, BALL_SHAPES, BALL_SURFACES, CHARGE_TIME } from "./balls.ts";
 import { HAND_REACH, HAND_SHAPES, POSES, capHeight, easeHand, talkingHands, moving as handMoving, numbersOf, type HandMotion, type HandNumbers, type HandPose, type Pose } from "./hands.ts";
@@ -153,6 +154,9 @@ export function mount(canvas: HTMLCanvasElement, visi: { readonly state: VisiSta
   // How far into a dance the figure is, 0 to 1, and the last dance, so it can fade out.
   let danceWeight = 0;
   let talkWeight = 0;
+  // The mouth as drawn, easing to what the feeling and the voice ask for.
+  const mouthNow = mouthGoal(visi.state.feeling ?? visi.state.restingMood, 0);
+  let mouthShow = visi.state.mouth ? 1 : 0;
   let lastDance: DanceName | null = null;
   let lastRoutine: Routine | null = null;
   let routineFrom = 0;
@@ -391,6 +395,26 @@ export function mount(canvas: HTMLCanvasElement, visi: { readonly state: VisiSta
     const headWide = feel.headWide / Math.sqrt(stretch);
     const headTall = feel.headTall * stretch;
     program.set("uWide", headWide, feel.shoulders);
+    // The mouth. The feeling gives its shape, the voice opens it on each word, and every part eases so it moves smoothly.
+    {
+      const talkingNow = speaking && whole;
+      const v = voiceNow(accents);
+      const goal = mouthGoal(point, talkingNow ? (still ? 0.5 : v.beat) : 0);
+      if (still) Object.assign(mouthNow, goal);
+      else {
+        // It opens and shuts quickly with the words; its shape changes more slowly with the feeling.
+        const quick = 1 - Math.exp(-22 * dt);
+        const slow = 1 - Math.exp(-6 * dt);
+        mouthNow.open += (goal.open - mouthNow.open) * quick;
+        for (const key of ["curve", "round", "lines", "press"] as const) mouthNow[key] += (goal[key] - mouthNow[key]) * slow;
+      }
+      mouthShow += ((state.mouth ? 1 : 0) - mouthShow) * (still ? 1 : 1 - Math.exp(-8 * dt));
+      const eyes = figure.eyes;
+      // Under the eyes by a little more than an eye's half height, and about as wide as the eyes are apart.
+      const drop = (eyes.halfTall * 1.15 + 0.17 * figure.half) * headTall;
+      program.set("uMouth", mouthNow.open, mouthNow.curve, eyes.x * headWide * 0.62, mouthShow);
+      program.set("uMouthForm", mouthNow.round, mouthNow.lines, drop, mouthNow.press);
+    }
     // The jaw is the head's own at CHIN_DRAWN and fills out from there.
     program.set("uChin", clamp01((p.chin + feel.chin - CHIN_DRAWN) / (1 - CHIN_DRAWN)));
     program.set("uTall", headTall);

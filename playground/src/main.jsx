@@ -570,6 +570,7 @@ function App() {
                 setCaption({ title: 'Say hi', text: 'It says hi and waves. When the hello is over the hand drops by itself.' });
               }}>Say hi</button>
             </div>
+            <label className="lbl"><input type="checkbox" checked={state.mouth} onChange={(e) => { visi.mouth(e.target.checked); setCaption({ title: 'Mouth', text: e.target.checked ? 'It smiles or frowns with the feeling and opens with each word.' : 'No mouth: the eyes show the feeling alone.' }); }} /> Mouth</label>
             <label className="lbl"><input type="checkbox" checked={state.talkingHands} onChange={(e) => { visi.talkingHands(e.target.checked); setCaption({ title: 'Talking hands', text: e.target.checked ? 'While it speaks with its hands free, they come up and move with the words.' : 'The hands stay down while it speaks.' }); }} /> Talking hands</label>
             <label className="lbl">Hand shape</label>
             <Chips items={HAND_SHAPE_NAMES} active={state.handShape} onPick={(s) => { visi.handShape(s); if (state.hands === 'away') visi.hands('wave'); setCaption({ title: `${pretty(s)} hands`, text: 'A different shape of hand. Every pose works with it.' }); }} />

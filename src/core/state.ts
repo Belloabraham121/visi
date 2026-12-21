@@ -45,6 +45,8 @@ export type VisiState = {
   routine: Routine | null;
   /** Whether the hands come up and move with the voice while it speaks with no pose, dance or pointing. On at the start. */
   talkingHands: boolean;
+  /** Whether the face has a mouth. It opens with the voice and smiles or frowns with the feeling. On at the start. */
+  mouth: boolean;
 };
 
 /** A set of changes made as one. A part left out stays as it is. */
@@ -128,6 +130,8 @@ export type VisiStore<Name extends string = never> = {
   routine: (routine: RoutineName | Routine | null) => void;
   /** Turns the talking hands on or off. */
   talkingHands: (on: boolean) => void;
+  /** Shows or hides the mouth. */
+  mouth: (on: boolean) => void;
   /**
    * While speaking, ask for any accent or leave out the kind to let Visi pick.
    * While listening, ask for `soft-nod`, `tilt`, `shake` or `glance` by name.
@@ -222,8 +226,9 @@ type Loadable = Omit<Preset, "feeling"> & {
   dance?: DanceName | null;
   routine?: Routine | null;
   talkingHands?: boolean;
+  mouth?: boolean;
 };
-const PARTS = ["feeling", "hold", "activity", "spikiness", "figure", "head", "body", "restingMood", "form", "hands", "pointAt", "handShape", "ball", "dance", "routine", "talkingHands"];
+const PARTS = ["feeling", "hold", "activity", "spikiness", "figure", "head", "body", "restingMood", "form", "hands", "pointAt", "handShape", "ball", "dance", "routine", "talkingHands", "mouth"];
 
 /** Throws when a preset or a state cannot be loaded. `where` names it in the error. A head or a body given alone is checked against the other part when it is loaded. */
 function check(asked: unknown, where: string): asserts asked is Loadable {
@@ -254,7 +259,7 @@ function check(asked: unknown, where: string): asserts asked is Loadable {
   if (figure !== undefined && !own(FIGURES, figure)) throw wrong(`no figure named ${shown(figure)}`);
   if (head !== undefined && !own(HEADS, head)) throw wrong(`no head named ${shown(head)}`);
   if (body !== undefined && !own(BODIES, body)) throw wrong(`no body named ${shown(body)}`);
-  const { hands, pointAt, handShape, ball, dance, routine, talkingHands } = given;
+  const { hands, pointAt, handShape, ball, dance, routine, talkingHands, mouth } = given;
   if (hands !== undefined && !(POSE_NAMES as readonly unknown[]).includes(hands)) throw wrong(`no hand pose named ${shown(hands)}`);
   if (pointAt !== undefined && pointAt !== null) {
     const at = pointAt as Record<string, unknown>;
@@ -277,6 +282,7 @@ function check(asked: unknown, where: string): asserts asked is Loadable {
     }
   }
   if (talkingHands !== undefined && typeof talkingHands !== "boolean") throw wrong("talkingHands must be true or false");
+  if (mouth !== undefined && typeof mouth !== "boolean") throw wrong("mouth must be true or false");
   const named = figure === undefined ? undefined : FIGURES[figure as FigureName];
   const pair = { head: (head ?? named?.head) as HeadName | undefined, body: (body ?? named?.body) as BodyName | undefined };
   if (pair.head !== undefined && pair.body !== undefined && !allowed(pair.head, pair.body)) throw wrong(clash(pair.head, pair.body));
@@ -315,6 +321,7 @@ export function createVisi<Name extends string = never>(options: VisiOptions<Nam
     dance: null,
     routine: null,
     talkingHands: true,
+    mouth: true,
   };
   const listeners = new Set<() => void>();
   let returning: ReturnType<typeof setTimeout> | null = null;
@@ -432,6 +439,10 @@ export function createVisi<Name extends string = never>(options: VisiOptions<Nam
       if (typeof on !== "boolean") throw new Error(`visi: talkingHands takes true or false, not ${shown(on)}`);
       if (on !== state.talkingHands) change({ talkingHands: on });
     },
+    mouth(on) {
+      if (typeof on !== "boolean") throw new Error(`visi: mouth takes true or false, not ${shown(on)}`);
+      if (on !== state.mouth) change({ mouth: on });
+    },
     routine(routine) {
       if (routine === null) {
         if (state.routine !== null) change({ routine: null });
@@ -543,6 +554,7 @@ export function createVisi<Name extends string = never>(options: VisiOptions<Nam
       if (asked.handShape !== undefined) next.handShape = asked.handShape;
       if (asked.ball !== undefined) next.ball = { ...state.ball, ...asked.ball };
       if (asked.talkingHands !== undefined) next.talkingHands = asked.talkingHands;
+      if (asked.mouth !== undefined) next.mouth = asked.mouth;
       if (asked.dance !== undefined) next.dance = asked.dance;
       if (asked.routine !== undefined) next.routine = asked.routine === null ? null : asked.routine.map((s) => ({ dance: s.dance, beats: s.beats }));
       // A dance and a routine are not both played: a routine given wins.

@@ -265,6 +265,62 @@ vec2 eye(vec2 at, float side, float open, float aa) {
   return vec2(1.0 - smoothstep(-aa, aa, d), exp(-max(d, 0.0) / (0.6 * mean)));
 }
 
+// The mouth, below the eyes and drawn as they are, in light.
+uniform vec4 uMouth;      // how open (0 shut to 1 wide), its curve (-1 a frown to 1 a smile), its half-width in units, 0 hidden to 1 shown
+uniform vec4 uMouthForm;  // how round it is (1 an "o"), the smile lines at its corners (0 to 1), how far below the eyes, how pressed (cross)
+
+float mouthSegment(vec2 p, vec2 a, vec2 b, float r) {
+  vec2 pa = p - a;
+  vec2 ba = b - a;
+  float h = clamp(dot(pa, ba) / max(dot(ba, ba), 1e-8), 0.0, 1.0);
+  return length(pa - ba * h) - r;
+}
+
+// Returns the solid core in x and the glow round it in y. 'at' is from the mouth's middle, in units.
+// The mouth is a curved line; it opens along that curve, more in the middle than at the corners.
+// A smile opens like a D (the lower lip drops); a frown opens the other way. Round, it becomes an "o".
+// Smiling, a short line at each corner shows where the cheek lifts.
+vec2 mouth(vec2 at, float aa) {
+  float w = max(uMouth.z, 1e-3);
+  float open = clamp(uMouth.x, 0.0, 1.0) * (1.0 - 0.6 * uMouthForm.w);
+  float curve = clamp(uMouth.y, -1.0, 1.0);
+  float round_ = clamp(uMouthForm.x, 0.0, 1.0);
+  // Round, the mouth narrows.
+  float wide = w * mix(1.0, 0.55, round_);
+  float u = clamp(at.x / wide, -1.0, 1.0);
+  float bow = 1.0 - u * u;
+  // The middle line: the corners lift for a smile and drop for a frown.
+  float lift = curve * 0.38 * wide;
+  float mid = lift * (u * u - 0.35);
+  float thick = 0.13 * w;
+  float tall = open * w * mix(1.15, 1.0, round_);
+  // A smile keeps the top lip near the line and drops the lower; a frown the other way; round opens both.
+  float smileOpen = max(curve, 0.0) * (1.0 - round_);
+  float frownOpen = max(-curve, 0.0) * (1.0 - round_);
+  float top = mid + tall * pow(bow, 0.6) * mix(0.5, 0.12, smileOpen) * mix(1.0, 1.6, frownOpen);
+  float low = mid - tall * pow(bow, 0.6) * mix(0.5, 1.0, smileOpen) * mix(1.0, 0.25, frownOpen);
+  float over = abs(at.x) - wide;
+  float inside = max(at.y - top, low - at.y);
+  float d = length(max(vec2(over, inside), 0.0)) + min(max(over, inside), 0.0) - thick;
+  // Round: an "o" of the same height.
+  float oh = max(tall * 0.9 + thick, thick * 1.6);
+  float ring = (length(at / vec2(wide * 0.75 + thick, oh)) - 1.0) * min(wide, oh);
+  d = mix(d, ring, round_);
+  // The smile lines: short strokes just past each corner, leaning in like a lifted cheek.
+  float lines = clamp(uMouthForm.y, 0.0, 1.0) * (1.0 - round_);
+  float cheek = 1.0;
+  if (lines > 0.01) {
+    float s = sign(at.x + 1e-5);
+    vec2 corner = vec2(s * wide, lift * 0.65);
+    vec2 a = corner + vec2(s * 0.16 * w, 0.2 * w);
+    vec2 b = corner + vec2(s * 0.24 * w, -0.1 * w);
+    cheek = mouthSegment(at, a, b, thick * 0.75 * lines);
+  }
+  float core = 1.0 - smoothstep(-aa, aa, d);
+  core = max(core, (1.0 - smoothstep(-aa, aa, cheek)) * smoothstep(0.0, 0.4, lines) * 0.85);
+  return vec2(core, exp(-max(min(d, cheek), 0.0) / (0.35 * w)));
+}
+
 vec4 bodyLayer(vec2 p, vec3 headAt, vec3 pivot, float soft, float needles, float px) {
   if (uFace > 0.5) return vec4(0.0);
   float top = uBody.x;
@@ -624,6 +680,14 @@ void main() {
       vec2 right = eye(spun.xy / eyeScale - eyeRight, 1.0, uOpen.y, aa);
       float glow = max(left.y, right.y) * uGlow * facing;
       float core = max(left.x, right.x);
+      // The mouth, below the eyes, sliding with them a little as they look. Gone on the ball.
+      float shownMouth = uMouth.w * (1.0 - gShape);
+      if (shownMouth > 0.001) {
+        vec2 mouthAt = vec2(uGaze.x * 0.6, eyeY - uMouthForm.z);
+        vec2 m = mouth(spun.xy - mouthAt, 1.5 * px);
+        core = max(core, m.x * shownMouth);
+        glow = max(glow, m.y * 0.6 * uGlow * facing * shownMouth);
+      }
       headColor = mix(headColor, vec3(1.0), clamp(glow * 0.75, 0.0, 1.0));
       headColor = mix(headColor, vec3(1.0), core);
       headAlpha = max(headAlpha, core);
