@@ -164,7 +164,27 @@ export async function talkLive(visi, onEvent, settings = LIVE_DEFAULTS) {
   };
   // Marks in the words: a question tips the head, an exclamation nods hard, and a sentence that starts with "No" shakes it.
   let lastMarkAt = 0;
+  // Signs the words call for, made as they are said: "hi" waves and "bye" waves, then the hand drops by itself.
+  // A pose the model picked itself a moment ago is left alone.
+  let lastHandsAt = 0;
+  let lastSignAt = 0;
+  const SIGNS = [
+    { words: /\b(hi|hello|hey|hiya|good (morning|afternoon|evening)|welcome)\b/i, pose: 'wave' },
+    { words: /\b(bye|goodbye|see you|take care)\b/i, pose: 'wave' },
+    { words: /\b(well done|great job|nice work|perfect|exactly|correct)\b/i, pose: 'thumbs-up' },
+  ];
+  const signs = (text) => {
+    const now = performance.now();
+    if (now - lastHandsAt < 2500 || now - lastSignAt < 3000) return;
+    const sign = SIGNS.find((s) => s.words.test(text));
+    if (!sign) return;
+    lastSignAt = now;
+    try {
+      visi.hands(sign.pose, { hold: 2.2 });
+    } catch {}
+  };
   const marks = (text) => {
+    signs(text);
     const now = performance.now();
     if (!speaking || now - lastMarkAt < 1200) return;
     const kind = /\?/.test(text) ? 'tilt' : /!/.test(text) ? 'hard-nod' : /(^|[.!?]\s+)no\b/i.test(text) ? 'shake' : null;
@@ -213,7 +233,10 @@ export async function talkLive(visi, onEvent, settings = LIVE_DEFAULTS) {
     }
     if (msg.toolCall?.functionCalls) {
       const functionResponses = msg.toolCall.functionCalls.map((call) => {
-        if (call.name === tool.name) lastFeltAt = performance.now();
+        if (call.name === tool.name) {
+          lastFeltAt = performance.now();
+          if (call.args?.hands) lastHandsAt = lastFeltAt;
+        }
         const result = call.name === tool.name ? tool.run(call.args ?? {}) : `No tool named ${call.name}.`;
         say('tool', result);
         return { id: call.id, name: call.name, response: { result } };

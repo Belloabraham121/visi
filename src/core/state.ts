@@ -114,8 +114,8 @@ export type VisiStore<Name extends string = never> = {
   celebrate: () => void;
   /** Sets any activity by name. Throws for an unknown name. */
   doing: (activity: Activity) => void;
-  /** Puts the hands in a pose: wave, point, thumbs-up, clap and more. "away" hides them. */
-  hands: (pose: PoseName) => void;
+  /** Puts the hands in a pose: wave, point, thumbs-up, clap and more. "away" hides them. With `hold`, the pose lasts that many seconds and then eases back to away. */
+  hands: (pose: PoseName, options?: { hold?: number }) => void;
   /** Points a hand towards a place, -1 to 1 each way from the figure's middle (positive is right and up). Null puts the hands away. */
   point: (at: Vec | null) => void;
   /** Changes the hands' shape. */
@@ -318,6 +318,8 @@ export function createVisi<Name extends string = never>(options: VisiOptions<Nam
   };
   const listeners = new Set<() => void>();
   let returning: ReturnType<typeof setTimeout> | null = null;
+  // A pose given for a while: when it ends the hands ease back down.
+  let lowering: ReturnType<typeof setTimeout> | null = null;
   const live: Made["live"] = { voice: null, over: EASED.over, settleAt: null, turn: 0, asked: new Set() };
 
   /** Makes a change. `over` is the seconds a change of feeling takes from here on. */
@@ -402,8 +404,18 @@ export function createVisi<Name extends string = never>(options: VisiOptions<Nam
     explain: () => act("explaining"),
     encourage: () => act("encouraging"),
     celebrate: () => act("celebrating"),
-    hands(pose) {
+    hands(pose, options) {
       if (!(POSE_NAMES as readonly unknown[]).includes(pose)) throw new Error(`visi: no hand pose named ${shown(pose)}. The poses are ${POSE_NAMES.join(", ")}`);
+      const hold = options?.hold;
+      if (hold !== undefined && !(typeof hold === "number" && Number.isFinite(hold) && hold >= 0)) throw new Error(`visi: in hands(), hold is ${shown(hold)}. It must be a number of seconds, 0 or more`);
+      if (lowering) clearTimeout(lowering);
+      lowering = null;
+      if (hold !== undefined && pose !== "away") {
+        lowering = setTimeout(() => {
+          lowering = null;
+          if (state.hands === pose && state.pointAt === null) change({ hands: "away" });
+        }, hold * 1000);
+      }
       if (pose !== state.hands || state.pointAt !== null) change({ hands: pose, pointAt: null });
     },
     dance(name) {
@@ -451,6 +463,8 @@ export function createVisi<Name extends string = never>(options: VisiOptions<Nam
       if (shape !== state.handShape) change({ handShape: shape });
     },
     point(at) {
+      if (lowering) clearTimeout(lowering);
+      lowering = null;
       if (at === null) {
         change({ hands: "away", pointAt: null });
         return;

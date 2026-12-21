@@ -10,6 +10,10 @@ import { DANCES, DANCE_NAMES, ROUTINES, ROUTINE_NAMES, type DanceName, type Rout
 import type { VisiStore } from "./state.ts";
 
 /** A name as the model wrote it: the exact name if it is one of `names`, else the name's own spelling ("Thumbs up" is "thumbs-up"). */
+/** Poses that are a quick sign: made for MOMENT_HOLD seconds, then the hands drop by themselves. */
+export const MOMENT_POSES = ["wave", "thumbs-up", "thumbs-down", "ok", "peace", "shaka", "cheer", "clap", "count", "fist", "your-turn", "a-little", "palms-up", "cover-mouth", "facepalm"] as const;
+export const MOMENT_HOLD = 2.5;
+
 const named = (value: unknown, names: readonly string[]) => {
   if (typeof value !== "string") return value;
   if (names.includes(value)) return value;
@@ -152,8 +156,10 @@ export function expressTool(visi: VisiStore): ExpressTool {
   };
   const handsFrom = (pose: unknown) => {
     if (!posed(pose)) return `The hands did not change. "hands" must be one of ${poses.join(", ")}.`;
+    // A quick sign (a wave, a thumbs-up) is made for a moment and then the hands drop on their own.
+    const moment = (MOMENT_POSES as readonly string[]).includes(pose);
     try {
-      visi.hands(pose);
+      visi.hands(pose, moment ? { hold: MOMENT_HOLD } : undefined);
     } catch {
       return "The hands did not change.";
     }
@@ -173,7 +179,7 @@ export function expressTool(visi: VisiStore): ExpressTool {
         dominance: { type: "number", description: AXES.dominance },
         hold: { type: "number", description: `Seconds to show it before the face returns to its resting mood, from ${HOLD.least} to ${HOLD.most}. Leave it out to keep the feeling until the next call.` },
         gesture: { type: "string", enum: gestures, description: `One small movement made now. While speaking, choose any gesture. ${listening} Leave it out in other activities, in ball form or for no gesture. The gestures are ${moves}.` },
-        hands: { type: "string", enum: poses, description: `What the hands do. The pose stays until you send another. Send "away" to clear it: the hands go down, and while you speak they move with your voice again. Leave it out to keep the hands as they are. While dancing, the dance moves the hands. The poses are ${poseWords}.` },
+        hands: { type: "string", enum: poses, description: `What the hands do. Quick signs (${MOMENT_POSES.join(", ")}) last ${MOMENT_HOLD} seconds and then the hands drop by themselves, so send one as you say the words it goes with. Other poses stay until you send another. Send "away" to clear one: the hands go down, and while you speak they move with your voice again. Leave it out to keep the hands as they are. While dancing, the dance moves the hands. The poses are ${poseWords}.` },
         dance: { type: "string", enum: dances, description: `Starts a dance or a routine, which keeps going until you send "stop". Use it for real joy, a celebration, or when the user asks you to dance; leave it out otherwise. A dance moves the whole body and both hands to a beat. The dances are ${danceWords}. The routines play dances one after another and loop: ${routineWords}.` },
       },
       required: ["pleasure", "arousal", "dominance"],

@@ -134,6 +134,17 @@ check("routine() refuses an empty list", /at least one dance/.test(thrown(() => 
   const said = tool.run({ pleasure: 0, arousal: 0, dominance: 0, hands: "My_pose" });
   check("the tool takes a pose by its exact name", said.includes("Hands: My_pose."), said);
 
+  const z = createVisi({ figure: "visitor" });
+  z.hands("wave", { hold: 0.2 });
+  const waving = z.state.hands;
+  await new Promise((resolve) => setTimeout(resolve, 350));
+  check("a held pose drops back to away by itself", waving === "wave" && z.state.hands === "away");
+  z.hands("wave", { hold: 0.2 });
+  z.hands("think");
+  await new Promise((resolve) => setTimeout(resolve, 350));
+  check("a new pose stops the old pose's drop", z.state.hands === "think");
+  const quick = expressTool(createVisi({ figure: "visitor" }));
+  check("the tool says quick signs drop by themselves", quick.schema.properties.hands.description.includes("drop by themselves"));
   check("a feeling cannot take another feeling's point", /already sits at that point/.test(thrown(() => defineFeeling("copy-of-neutral", {}, { pleasure: 0, arousal: 0, dominance: 0 })) ?? ""));
 }
 

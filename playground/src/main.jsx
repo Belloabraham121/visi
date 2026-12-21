@@ -561,6 +561,15 @@ function App() {
           <section className="panel">
             <h2>Hands</h2>
             <Chips items={POSE_NAMES} active={state.hands} onPick={(h) => { visi.hands(h); setCaption({ title: pretty(h), text: POSES[h]?.means ? `Hands: ${POSES[h].means}.` : 'Hands made in the studio.' }); }} />
+            <div className="chips">
+              <button className="chip" onClick={() => {
+                visi.speak();
+                visi.feel('warm', { over: 0.4, hold: 3 });
+                visi.hands('wave', { hold: 2.2 });
+                setTimeout(() => visi.idle(), 3000);
+                setCaption({ title: 'Say hi', text: 'It says hi and waves. When the hello is over the hand drops by itself.' });
+              }}>Say hi</button>
+            </div>
             <label className="lbl"><input type="checkbox" checked={state.talkingHands} onChange={(e) => { visi.talkingHands(e.target.checked); setCaption({ title: 'Talking hands', text: e.target.checked ? 'While it speaks with its hands free, they come up and move with the words.' : 'The hands stay down while it speaks.' }); }} /> Talking hands</label>
             <label className="lbl">Hand shape</label>
             <Chips items={HAND_SHAPE_NAMES} active={state.handShape} onPick={(s) => { visi.handShape(s); if (state.hands === 'away') visi.hands('wave'); setCaption({ title: `${pretty(s)} hands`, text: 'A different shape of hand. Every pose works with it.' }); }} />
