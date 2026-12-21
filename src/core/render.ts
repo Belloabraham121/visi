@@ -1,15 +1,30 @@
 // The render loop: reads a visi's state every frame, eases the figure and its
 // feeling towards it, lays the accents and the voice on top, and draws one
 // frame with the shader. No React.
-import { accentBlink, accentFeel, accentLayers, accentPause, accentSway, accentTurn, accented, accenting, askAccent, calmAccents, dueAccents, newAccents, newLayers, pickAccent, restAccents, voicing, type AccentAsk, type Waiting } from "./accents.ts";
-import { ACTIVITY_VALUES, layered } from "./activities.ts";
+import { accentBlink, accentFeel, accentLayers, accentPause, accentSway, accentTurn, accented, accenting, askAccent, calmAccents, dueAccents, newAccents, newLayers, pickAccent, restAccents, voiceNow, voicing, type AccentAsk, type Waiting } from "./accents.ts";
+import { ACTIVITY_VALUES, isTalking, layered } from "./activities.ts";
 import { BALL, BODY_PATCHES, BODY_SWAY, CHIN_DRAWN, DEFAULTS, DRIFT, FUR_HEIGHT, GAZE_REACH, HEAD_REACH, LEAN_ZOOM, MORPH_TIME, PACE, PALING_FULL, PATCH_BODY, POP, POP_FULL, POP_REACH, SPROUTS_FULL, type Params } from "./data.ts";
-import { EASED, FEELINGS, copyFeeling, drifting, easeNumbers, feelEased, settleFeeling, settleNumbers, type Feeling } from "./feelings.ts";
+import { EASED, FEELINGS, FEELING_NAMES, copyFeeling, drifting, easeNumbers, feelEased, settleFeeling, settleNumbers, type Feeling } from "./feelings.ts";
 import { drawnFlow, drawnFront, flowing, rippleOn, waveShape, type Flowed } from "./follow-through.ts";
 import { faceFrame } from "./framing.ts";
 import { createProgram } from "./gl.ts";
 import { melting, newMelt } from "./melt.ts";
 import { feelingAt, feelingsFor } from "./pad.ts";
+import { labStamp } from "./lab.ts";
+import { feelingsWith } from "./colours.ts";
+import { mouthGoal } from "./mouth.ts";
+import { danceAt, routineAt, type DanceName, type Routine } from "./dances.ts";
+import { BALL_BOUNDS, BALL_DEFAULT, BALL_MOTIONS, BALL_SHAPES, BALL_SURFACES, CHARGE_TIME } from "./balls.ts";
+import { HAND_REACH, HAND_SHAPES, POSES, capHeight, easeHand, talkingHands, moving as handMoving, numbersOf, type HandMotion, type HandNumbers, type HandPose, type Pose } from "./hands.ts";
+import { LOOKS, type LookName } from "./shader/looks/index.ts";
+
+/** A colour as three numbers 0 to 1, or null when it is not a six-digit hex colour. */
+function hexRgb(hex: string | undefined): [number, number, number] | null {
+  const m = hex ? /^#?([0-9a-f]{6})$/i.exec(hex.trim()) : null;
+  if (!m) return null;
+  const n = parseInt(m[1], 16);
+  return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
+}
 import { HEAD_LIFT, eyeRoom, figureFor, mixFigures, tableFor, type Figure } from "./parts/figure.ts";
 import { HEADS, SAMPLES } from "./parts/heads.ts";
 import { blinkNow, blinking, newBlinker, newMind, seenFrom, think, towards, unitPx } from "./attention.ts";
@@ -28,6 +43,15 @@ export type MountOptions = {
   still?: boolean;
   /** Settings of the look, over the defaults. */
   params?: Partial<Params>;
+  /** An art style to draw the figure in. Left out or "none" is Visi's own. */
+  look?: LookName;
+  /** How much of the art style shows, 0 to 1. Default 1. */
+  lookAmount?: number;
+  /** The art style's own size (pixels, dots, lines) times this. Default 1. */
+  lookSize?: number;
+  /** Colours for the art style's ink and paper, as hex strings. Left out, the style picks its own. */
+  lookInk?: string;
+  lookPaper?: string;
 };
 
 export type Mounted = {
@@ -73,7 +97,8 @@ export function mount(canvas: HTMLCanvasElement, visi: { readonly state: VisiSta
   const made = madeOf(visi);
   const follows = made?.followPointer ?? true;
   // The feelings this visi shows: the designed ones, or those with its colours option applied.
-  const shown = made?.feelings ?? FEELINGS;
+  // Made again here, so a feeling defined after the store was made is in it before the first frame.
+  let shown = made ? feelingsWith(made.colours) : FEELINGS;
   if (shown.calm.ramp.length !== RAMP_STOPS * 3 || shown.calm.body.length !== PATCH_COUNT * 3) throw new Error("visi: a feeling's colours do not match the shader");
   gl.clearColor(0, 0, 0, 0);
 
@@ -123,6 +148,21 @@ export function mount(canvas: HTMLCanvasElement, visi: { readonly state: VisiSta
   let from = figure;
   let to = figure;
   let morph = 1;
+  let seenLab = labStamp();
+  // Seconds the ball has been out, for its motion, and how far a charge has filled.
+  let ballTime = 0;
+  // How far into a dance the figure is, 0 to 1, and the last dance, so it can fade out.
+  let danceWeight = 0;
+  let talkWeight = 0;
+  // The mouth as drawn, easing to what the feeling and the voice ask for.
+  const mouthNow = mouthGoal(visi.state.feeling ?? visi.state.restingMood, 0, visi.state.mouthStyle);
+  let mouthShow = visi.state.mouth ? 1 : 0;
+  let lastDance: DanceName | null = null;
+  let lastRoutine: Routine | null = null;
+  let routineFrom = 0;
+  let ballCharge = 0;
+  // The hands as drawn: where each is on the screen in units, its turn in radians and size, and its fingers. They ease to each pose.
+  const handsNow = { right: numbersOf(POSES.away.right), left: numbersOf(POSES.away.left), started: false };
   const bytes = new Uint8Array(SAMPLES * 3 * 4);
   let ranges = tableFor(figure, bytes);
   program.table("uOutline", 0, ranges.width, ranges.height, ranges.bytes);
@@ -167,7 +207,7 @@ export function mount(canvas: HTMLCanvasElement, visi: { readonly state: VisiSta
     const p = { ...DEFAULTS, ...live.params };
 
     syncAccents();
-    const speaking = state.activity === "speaking";
+    const speaking = isTalking(state.activity);
     const whole = state.form === "figure" && melt.amount < 0.02;
     if (still) {
       restAccents(accents);
@@ -205,6 +245,17 @@ export function mount(canvas: HTMLCanvasElement, visi: { readonly state: VisiSta
       gl.viewport(0, 0, width, height);
     }
 
+    // Something made in the lab changed: its head is redrawn and its feelings are read again.
+    if (labStamp() !== seenLab) {
+      seenLab = labStamp();
+      // Made again from the current definitions, with this store's colours, so an edited feeling shows as edited.
+      shown = made ? feelingsWith(made.colours) : FEELINGS;
+      from = figure;
+      to = figureFor(pair);
+      morph = 0;
+      feelings = feelingsFor(shown, HEADS[pair.head].feelings);
+      feelingAt(point, wanted, feelings);
+    }
     // The head and body. A new pair starts from whatever is drawn at this moment.
     if (state.head !== pair.head || state.body !== pair.body) {
       pair = { head: state.head, body: state.body };
@@ -300,14 +351,30 @@ export function mount(canvas: HTMLCanvasElement, visi: { readonly state: VisiSta
     program.set("uBody", figure.top, figure.base, figure.neck, figure.widest);
     // The head tips sideways when curious. A turn alone does not lean it: the
     // chin swings towards the look and the skull stays over the neck.
-    const turn = [yaw, mind.head.y * range * 0.6 - drawn.nod, mind.tilt + drawn.roll] as const;
+    // A dance moves the whole figure to its beat; it fades in and out over half a second.
+    // A routine plays its dances one after another from the moment it starts.
+    const playing = state.dance !== null || state.routine !== null;
+    danceWeight = still ? (playing ? 1 : 0) : Math.min(1, Math.max(0, danceWeight + (playing ? dt : -dt) * 2));
+    if (state.dance) {
+      lastDance = state.dance;
+      lastRoutine = null;
+    }
+    // Once a stopped routine has faded out, starting it again starts it from the top.
+    if (!playing && danceWeight <= 0) lastRoutine = null;
+    if (state.routine && state.routine !== lastRoutine) {
+      lastRoutine = state.routine;
+      routineFrom = clock;
+    }
+    const dancing = danceWeight <= 0 ? null : lastRoutine ? routineAt(lastRoutine, still ? 0 : clock - routineFrom) : lastDance ? danceAt(lastDance, still ? 0 : clock) : null;
+    const dw = dancing ? danceWeight : 0;
+    const turn = [yaw, mind.head.y * range * 0.6 - drawn.nod - dw * (dancing?.nod ?? 0), mind.tilt + drawn.roll + dw * (dancing?.roll ?? 0)] as const;
     program.set("uTurn", ...turn);
     program.set("uOpen", mind.openLeft, mind.openRight);
     const gazeX = (mind.gaze.x + drawn.gazeX + dart) * GAZE_REACH.x * figure.wide;
     const gazeY = (mind.gaze.y + drawn.gazeY + 0.3 * dart) * GAZE_REACH.y * figure.half;
     program.set("uGaze", gazeX, gazeY);
-    program.set("uSway", mind.body.x * BODY_SWAY + accentSway(accents));
-    program.set("uReach", headX * HEAD_REACH.x + 0.0035 * tremble, mind.head.y * HEAD_REACH.y + drawn.lift + 0.016 * bounce + 0.02 * pop);
+    program.set("uSway", mind.body.x * BODY_SWAY + accentSway(accents) + dw * (dancing?.sway ?? 0));
+    program.set("uReach", headX * HEAD_REACH.x + 0.0035 * tremble + dw * (dancing?.reachX ?? 0), mind.head.y * HEAD_REACH.y + drawn.lift + 0.016 * bounce + 0.02 * pop + dw * (dancing?.reachY ?? 0));
     program.set("uZoom", 1 + LEAN_ZOOM * temperament.leanIn * mind.interest + drawn.lean);
     // The eyes. A feeling can only grow them as far as the face has room.
     const eyes = figure.eyes;
@@ -328,10 +395,155 @@ export function mount(canvas: HTMLCanvasElement, visi: { readonly state: VisiSta
     const headWide = feel.headWide / Math.sqrt(stretch);
     const headTall = feel.headTall * stretch;
     program.set("uWide", headWide, feel.shoulders);
+    // The mouth. The feeling gives its shape, the voice opens it on each word, and every part eases so it moves smoothly.
+    {
+      const talkingNow = speaking && whole;
+      const v = voiceNow(accents);
+      // The sound just now, with its quiet floor taken off, so the mouth shuts between syllables and opens on each one.
+      const sound = Math.min(1, Math.max(0, (v.level - 0.14) / 0.7));
+      const goal = mouthGoal(point, talkingNow ? (still ? 0.5 : state.mouthStyle === "open" ? sound : v.beat) : 0, state.mouthStyle);
+      if (still) Object.assign(mouthNow, goal);
+      else {
+        // It opens and shuts quickly with the words; its shape changes more slowly with the feeling.
+        const quick = 1 - Math.exp(-30 * dt);
+        const slow = 1 - Math.exp(-6 * dt);
+        mouthNow.open += (goal.open - mouthNow.open) * quick;
+        mouthNow.stretch += (goal.stretch - mouthNow.stretch) * quick;
+        // A line's bend follows the words too, so it smiles on each one.
+        mouthNow.curve += (goal.curve - mouthNow.curve) * (state.mouthStyle === "line" && talkingNow ? 1 - Math.exp(-12 * dt) : slow);
+        for (const key of ["round", "lines", "press"] as const) mouthNow[key] += (goal[key] - mouthNow[key]) * slow;
+      }
+      mouthShow += ((state.mouth ? 1 : 0) - mouthShow) * (still ? 1 : 1 - Math.exp(-8 * dt));
+      const eyes = figure.eyes;
+      // Under the eyes by a little more than an eye's half height, and about as wide as the eyes are apart.
+      const drop = (eyes.halfTall * 1.15 + 0.17 * figure.half) * headTall;
+      program.set("uMouth", mouthNow.open, mouthNow.curve, eyes.x * headWide * 0.62 * (1 + 0.14 * mouthNow.stretch), mouthShow);
+      program.set("uMouthForm", mouthNow.round, mouthNow.lines, drop, mouthNow.press);
+    }
     // The jaw is the head's own at CHIN_DRAWN and fills out from there.
     program.set("uChin", clamp01((p.chin + feel.chin - CHIN_DRAWN) / (1 - CHIN_DRAWN)));
     program.set("uTall", headTall);
-    program.set("uSag", drawn.sag - 0.012 * bounce);
+    program.set("uSag", drawn.sag - 0.012 * bounce + dw * (dancing?.sag ?? 0));
+
+    // The hands. Each pose says where a hand goes on the body or the head; that becomes a place on the screen here,
+    // so the hands keep their place as the character, the feeling and the head's lean change.
+    {
+      const pose: Pose = (POSES as Record<string, Pose>)[state.hands] ?? POSES.away;
+      const headAtX = mind.body.x * BODY_SWAY + accentSway(accents) + headX * HEAD_REACH.x;
+      const headAtY = mind.head.y * HEAD_REACH.y + drawn.lift + 0.016 * bounce + 0.02 * pop;
+      const scale = 1.35 * Math.min(1.3, Math.max(0.75, Math.sqrt(figure.wide * figure.half) / 0.14));
+      const shoulders = Math.max(0.16, figure.widest * feel.shoulders);
+      const place = (h: HandPose, side: 1 | -1): HandNumbers => {
+        const n = numbersOf(h);
+        // Hands held by the body go with it as it sways in a dance.
+        const body = { x: side * h.x * shoulders + dw * (dancing?.sway ?? 0), y: figure.top + h.y - drawn.sag - dw * (dancing?.sag ?? 0) };
+        const head = { x: side * h.x * figure.wide * headWide + headAtX, y: h.y * figure.half * headTall + headAtY };
+        const at = h.on === "head" ? head : body;
+        n.x = at.x;
+        n.y = at.y;
+        // A positive turn sends the fingers towards the figure's middle.
+        n.turn = (-h.turn * Math.PI) / 180;
+        n.size = h.size * scale;
+        n.thumbAngle = (h.thumbAngle * Math.PI) / 180;
+        return n;
+      };
+      const goalR = place(pose.right, -1);
+      const goalL = place(pose.left, 1);
+      // Pointing: the hand on the target's side reaches out towards it, its first finger along the line.
+      if (state.hands === "point" && state.pointAt) {
+        const target = { x: state.pointAt.x * 0.6, y: headAtY + state.pointAt.y * 0.5 };
+        const side: 1 | -1 = target.x >= 0 ? 1 : -1;
+        const goal = side === 1 ? goalL : goalR;
+        const from = { x: side * shoulders * 1.05, y: figure.top - 0.02 };
+        // The hand stays near the shoulder and the finger does the reaching.
+        const reach = 0.25;
+        goal.x = from.x + (target.x - from.x) * reach;
+        goal.y = from.y + (target.y - from.y) * reach;
+        const dx = (target.x - goal.x) * side;
+        const dy = target.y - goal.y;
+        // The shader stands a finger along (side * sin(turn), cos(turn)), so this lays it along the line to the target.
+        goal.turn = Math.PI / 2 - Math.atan2(dy, dx);
+        const other = place(POSES.away.left, side === 1 ? -1 : 1);
+        const open = numbersOf(POSES.point.right);
+        Object.assign(goal, { c0: open.c0, c1: open.c1, c2: open.c2, c3: open.c3, thumb: open.thumb, spread: open.spread, show: 1 });
+        Object.assign(side === 1 ? goalR : goalL, other);
+      }
+      // While it speaks, whole, with its hands free, they come up and move with the voice: a gesture a phrase, a beat a word.
+      const free = state.talkingHands && speaking && whole && state.hands === "away";
+      talkWeight = still ? (free ? 1 : 0) : Math.min(1, Math.max(0, talkWeight + (free ? dt * 3 : -dt * 2)));
+      if (talkWeight > 0) {
+        const v = voiceNow(accents);
+        const talk = talkingHands(v.phrases, still ? 0 : v.beat, still ? 1 : v.phrase, point, still ? 0 : v.emphasis);
+        const tr = place(talk.right, -1);
+        const tl = place(talk.left, 1);
+        for (const key of Object.keys(goalR) as (keyof HandNumbers)[]) {
+          goalR[key] += (tr[key] - goalR[key]) * talkWeight;
+          goalL[key] += (tl[key] - goalL[key]) * talkWeight;
+        }
+      }
+      // While it dances, the dance holds the hands, blended in as the dance fades in.
+      if (dancing && dw > 0) {
+        const dr = place(dancing.right, -1);
+        const dl = place(dancing.left, 1);
+        for (const key of Object.keys(goalR) as (keyof HandNumbers)[]) {
+          goalR[key] += (dr[key] - goalR[key]) * dw;
+          goalL[key] += (dl[key] - goalL[key]) * dw;
+        }
+      }
+      if (!handsNow.started || still) {
+        Object.assign(handsNow.right, goalR);
+        Object.assign(handsNow.left, goalL);
+        handsNow.started = true;
+      } else {
+        // A dance's hands follow the beat closely, talking hands follow the words, and a pose eases in more slowly.
+        const rate = dw > 0.5 ? 28 : talkWeight > 0.5 ? 16 : 9;
+        easeHand(handsNow.right, goalR, dt, rate);
+        easeHand(handsNow.left, goalL, dt, rate);
+      }
+      const drawR = { ...handsNow.right };
+      const drawL = { ...handsNow.left };
+      // The highest a hand goes, for every pose, dance and talking hand alike: its middle stops softly at HAND_REACH
+      // above the top of the head, so a raised hand or a dance never flies off over it.
+      const ceiling = headAtY + figure.half * headTall + HAND_REACH.above;
+      const cap = (d: HandNumbers) => (d.y = capHeight(d.y, ceiling));
+      if (!still && dw <= 0.5) {
+        // A pose's own movement (a dance brings its own), in the hand's own share of the shoulders, then back to units.
+        const motion: HandMotion = state.hands === "point" && state.pointAt ? "tap" : pose.motion;
+        for (const [d, side] of [[drawR, -1], [drawL, 1]] as const) {
+          const base = { ...d };
+          const shares = { ...d, x: Math.abs(d.x) / shoulders, y: 0, turn: 0 };
+          handMoving(motion, clock, side === -1 ? 1 : -1, shares);
+          d.x = base.x + side * (shares.x - Math.abs(base.x) / shoulders) * shoulders;
+          d.y = base.y + shares.y;
+          d.turn = base.turn - (shares.turn * Math.PI) / 180;
+          d.c0 = shares.c0;
+          d.c1 = shares.c1;
+          d.c2 = shares.c2;
+          d.c3 = shares.c3;
+          d.thumb = shares.thumb;
+          d.width = shares.width;
+        }
+      }
+      // A clap meets in the middle whatever the shoulders' width: the palms' inner edges just touch.
+      if (!still && dw <= 0.5 && pose.motion === "clap" && state.hands === "clap") {
+        for (const [d, side] of [[drawR, -1], [drawL, 1]] as const) {
+          const share = Math.abs(d.x) / shoulders;
+          const open = Math.min(1, Math.max(0, (share - 0.11) / 0.42));
+          const touch = 0.027 * d.size * d.width;
+          d.x = side * (touch + (0.5 * shoulders - touch) * open);
+        }
+      }
+      cap(drawR);
+      cap(drawL);
+      program.set("uHandShape", HAND_SHAPES[state.handShape] ?? 0);
+      program.set("uHandWidth", drawR.width, drawL.width);
+      program.set("uHandBack", drawR.back, drawL.back);
+      for (const [name, d] of [["R", drawR], ["L", drawL]] as const) {
+        program.set(`uHand${name}`, d.x, d.y, d.turn, d.size);
+        program.set(`uFinger${name}`, d.c0, d.c1, d.c2, d.c3);
+        program.set(`uThumb${name}`, d.thumb, d.thumbAngle, d.spread, clamp01(d.show));
+      }
+    }
     program.set("uFlowed", flowDrawn.x, flowDrawn.y, flowDrawn.swirl);
     const flowSize = Math.hypot(feel.flowX, feel.flowY) || 1;
     program.set("uFlow", feel.flowX / flowSize, feel.flowY / flowSize, feel.swirl);
@@ -376,17 +588,45 @@ export function mount(canvas: HTMLCanvasElement, visi: { readonly state: VisiSta
     // Strokes that are running go soft and run together.
     program.set("uBlobs", running < 0 ? 0 : 1, 0.003 + 0.02 * Math.max(running, 0));
     program.set("uSpin", melt.turned * p.spins * 2 * Math.PI);
-    program.set("uBallR", radius);
+    // The ball's look: its shape, surface and motion. A charge fills while the ball is out, and empties when it goes.
+    const ballLook = state.ball ?? BALL_DEFAULT;
+    const motion = BALL_MOTIONS[ballLook.motion] ?? 0;
+    const formed = melt.amount > 0.9;
+    ballTime += formed ? dt : 0;
+    // Held still, a formed ball shows its charge full and nothing fills over time.
+    if (still) ballCharge = formed ? 1 : 0;
+    else ballCharge = formed ? Math.min(1, ballCharge + dt / CHARGE_TIME) : Math.max(0, ballCharge - dt * 2);
+    const pulse = motion === 1 && !still ? 1 + 0.07 * Math.sin(ballTime * 5.5) : 1;
+    program.set("uBallR", radius * pulse);
+    program.set("uBallShape", BALL_SHAPES[ballLook.shape] ?? 0);
+    const bound = BALL_BOUNDS[ballLook.shape] ?? BALL_BOUNDS.orb;
+    program.set("uBallBound", bound[0], bound[1]);
+    program.set("uBallSurface", BALL_SURFACES[ballLook.surface] ?? 0);
+    program.set("uBallMove", motion, still ? 0 : ballTime, ballCharge);
     // The eyes shrink to fit the ball's face, and low or high eyes move in towards its middle.
     const ballEye = Math.min(1, (BALL.eyeReach * radius) / (eyes.x + eyes.halfWide), (BALL.eyeReach * radius) / (BALL.eyeRise * radius + eyes.halfTall));
     const ballEyeY = Math.min(BALL.eyeRise * radius, Math.max(-BALL.eyeRise * radius, eyes.y * ballEye));
     program.set("uBallEye", ballEye, ballEyeY / ballEye);
-    program.set("uWobble", melt.wobble);
+    // Jelly keeps the ball wobbling; a bounce squashes it as it lands.
+    const jelly = motion === 3 && !still ? 0.55 * Math.sin(ballTime * 7) * Math.min(1, melt.amount) : 0;
+    const landing = motion === 2 && !still ? -0.7 * Math.pow(1 - Math.abs(Math.sin(ballTime * 3.4)), 6) : 0;
+    program.set("uWobble", melt.wobble + jelly + landing);
     program.set("uClock", clock);
+    // The art style.
+    program.set("uLook", LOOKS[live.look ?? "none"] ?? 0);
+    program.set("uLookAmount", live.lookAmount ?? 1);
+    program.set("uLookSize", live.lookSize ?? 1);
+    const ink = hexRgb(live.lookInk) ?? [0, 0, 0];
+    const paper = hexRgb(live.lookPaper) ?? [1, 1, 1];
+    program.set("uLookInk", ink[0], ink[1], ink[2]);
+    program.set("uLookPaper", paper[0], paper[1], paper[2]);
+    program.set("uLookOwn", hexRgb(live.lookInk) ? 1 : 0, hexRgb(live.lookPaper) ? 1 : 0);
     // The spikes a wave has raised slide late with the head, as the colours do.
     program.set("uWaveA", wave.x, wave.y, wave.z, drawnFront(wave, layers));
     program.set("uWaveB", leaving.x, leaving.y, leaving.z, drawnFront(leaving, layers));
-    program.set("uSpike", BALL.spikeGap * p.spikeSize * feel.furFine, radius * BALL.spikeHeight * spikiness * (0.8 + 0.2 * mind.interest) * (0.6 + 0.4 * Math.min(feel.fur, 1.5)), waveLength);
+    // Only the spiky surface raises spikes on the ball.
+    const ballSpikes = (state.ball?.surface ?? "spikes") === "spikes" ? 1 : 0;
+    program.set("uSpike", BALL.spikeGap * p.spikeSize * feel.furFine, ballSpikes * radius * BALL.spikeHeight * spikiness * (0.8 + 0.2 * mind.interest) * (0.6 + 0.4 * Math.min(feel.fur, 1.5)), waveLength);
 
     gl.clear(gl.COLOR_BUFFER_BIT);
     gl.drawArrays(gl.TRIANGLES, 0, 3);

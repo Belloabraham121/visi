@@ -1,0 +1,20 @@
+// The easy looks by name, with the number the shader knows each by.
+export const EASY_LOOKS = {
+  "anime": 1,
+  "flat-vector": 2,
+  "pixel": 3,
+  "pop-art": 4,
+  "minimalism": 5,
+  "pointillism": 6,
+  "low-poly": 7,
+  "risograph": 8,
+  "glitch": 9,
+  "stained-glass": 10,
+  "ukiyo-e": 11,
+  "art-deco": 12,
+  "bauhaus": 13,
+  "vaporwave": 14,
+  "cyberpunk": 15,
+  "fauvism": 16,
+  "op-art": 17,
+} as const satisfies Record<string, number>;

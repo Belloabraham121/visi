@@ -5,16 +5,16 @@
 // second accent fired during the first takes over from where each number is.
 // The voice is here too: what the figure does on every word while it speaks.
 // Each kind names its source in `why`. No React, no DOM.
-import type { Activity } from "./activities.ts";
+import { isTalking, type Activity } from "./activities.ts";
 import { copyInto, type Feeling } from "./feelings.ts";
 
-export const ACCENT_NAMES = ["up-nod", "hard-nod", "soft-nod", "small-beat", "eye-lead", "body-lift", "reverse", "gap", "hold", "take", "shake", "tilt", "look-away", "glance", "lean-in"] as const;
+export const ACCENT_NAMES = ["up-nod", "hard-nod", "soft-nod", "small-beat", "eye-lead", "body-lift", "reverse", "gap", "hold", "take", "shake", "tilt", "look-away", "glance", "lean-in", "bounce", "wiggle", "double-nod", "sigh", "peek"] as const;
 export type AccentName = (typeof ACCENT_NAMES)[number];
 export const LISTENING_ACCENTS: readonly AccentName[] = ["soft-nod", "tilt", "shake", "glance"];
 
 /** While listening, the app must ask for a gesture by name. */
 export function canAccent(activity: Activity, kind?: AccentName) {
-  return activity === "speaking" || (activity === "listening" && kind !== undefined && LISTENING_ACCENTS.includes(kind));
+  return isTalking(activity) || (activity === "listening" && kind !== undefined && LISTENING_ACCENTS.includes(kind));
 }
 
 /** What a call asks for: one kind, or whichever the weights pick. */
@@ -504,6 +504,92 @@ export const ACCENTS: Record<AccentName, Accent> = {
       lift: [{ at: 0, to: -0.2, hz: 4 }, { at: 16, to: 0, hz: 1.6 }],
     },
   },
+  // Incantly's gestures.
+  // Two quick hops: the head and shoulders rise and drop twice. Joy, a win.
+  bounce: {
+    evokes: "Joy, a small win, well done.",
+    why: "Incantly: a celebration for a right answer. Two springy lifts read as a happy hop.",
+    when: "After a right answer. On good news.",
+    lag: { eyes: 0, head: 1, body: 2 },
+    stroke: null,
+    beat: null,
+    weight: 0.6,
+    rest: 2,
+    moves: {
+      lift: [{ at: 0, to: 1, hz: 5 }, { at: 4, to: -0.2, hz: 5 }, { at: 7, to: 0.8, hz: 5 }, { at: 11, to: 0, hz: 3 }],
+      nod: [{ at: 0, to: -0.4, hz: 5 }, { at: 4, to: 0.1, hz: 5 }, { at: 7, to: -0.3, hz: 5 }, { at: 11, to: 0, hz: 3 }],
+      sag: [{ at: 0, to: -0.5, hz: 5 }, { at: 4, to: 0.1, hz: 5 }, { at: 7, to: -0.4, hz: 5 }, { at: 11, to: 0, hz: SOFT }],
+      gazeY: [{ at: 0, to: 0.3 }, { at: 12, to: 0 }],
+    },
+  },
+  // The head rocks side to side twice, loose and happy. Each one starts the other way from the last.
+  wiggle: {
+    evokes: "Playfulness, a joke, being silly.",
+    why: "Incantly: a playful move for light moments in a lesson.",
+    when: "A joke. A fun fact. A playful line.",
+    lag: { eyes: 0, head: 0, body: 2 },
+    stroke: { at: 0, way: 0 },
+    beat: null,
+    turns: true,
+    weight: 0.5,
+    rest: 2,
+    moves: {
+      roll: [{ at: 0, to: 0.9, hz: 5 }, { at: 3, to: -0.9, hz: 5 }, { at: 6, to: 0.7, hz: 5 }, { at: 9, to: -0.5, hz: 5 }, { at: 12, to: 0, hz: 3 }],
+      sway: [{ at: 0, to: -0.3, hz: 4 }, { at: 3, to: 0.3, hz: 4 }, { at: 6, to: -0.2, hz: 4 }, { at: 12, to: 0, hz: SOFT }],
+      lift: [{ at: 0, to: 0.2, hz: 4 }, { at: 12, to: 0, hz: 2 }],
+    },
+  },
+  // Two small nods close together: yes, yes. Keen agreement.
+  "double-nod": {
+    evokes: "Yes, exactly. Keen agreement.",
+    why: "Incantly: a quick double yes when the learner gets it right.",
+    when: "When the learner says the right thing. On \"exactly\".",
+    lag: { eyes: 0, head: 1.5, body: 3 },
+    stroke: { at: 0, way: 1 },
+    beat: 3,
+    weight: 0.8,
+    rest: 1,
+    moves: {
+      nod: [{ at: 0, to: 0.55, hz: 5 }, { at: 3, to: 0, hz: 4.5 }, { at: 6, to: 0.5, hz: 5 }, { at: 9, to: 0, hz: 3.6 }],
+      lift: [{ at: 0, to: -0.4, hz: 5 }, { at: 3, to: 0, hz: 4.5 }, { at: 6, to: -0.35, hz: 5 }, { at: 9, to: 0, hz: 3.6 }],
+    },
+  },
+  // A slow breath out: the shoulders rise, then drop low and the head sinks, then it all comes back.
+  sigh: {
+    evokes: "Tiredness, sympathy, oh well.",
+    why: "Incantly: a soft sigh for a hard problem or a mistake, with sympathy.",
+    when: "Before a gentle correction. On a hard step.",
+    lag: { eyes: 0, head: 4, body: 2 },
+    stroke: null,
+    beat: null,
+    weight: 0.4,
+    rest: 3,
+    moves: {
+      sag: [{ at: 0, to: -0.6, hz: 2 }, { at: 6, to: 1, hz: 1.6 }, { at: 20, to: 0, hz: 1.2 }],
+      lift: [{ at: 0, to: 0.3, hz: 2 }, { at: 6, to: -0.6, hz: 1.6 }, { at: 20, to: 0, hz: 1.2 }],
+      nod: [{ at: 6, to: 0.4, hz: 1.6 }, { at: 20, to: 0, hz: 1.2 }],
+      gazeY: [{ at: 0, to: -0.2, hz: 2 }, { at: 6, to: -0.5, hz: 2 }, { at: 18, to: 0, hz: 1.5 }],
+    },
+  },
+  // It leans in and looks up and over, as if peeking at the learner's work.
+  peek: {
+    evokes: "Curiosity. Let me see.",
+    why: "Incantly: the tutor looks at the learner's work on the board.",
+    when: "When it looks at what the learner wrote. Before checking an answer.",
+    lag: { eyes: 0, head: 2, body: 3 },
+    stroke: { at: 0, way: 0 },
+    beat: null,
+    turns: true,
+    weight: 0.6,
+    rest: 2,
+    moves: {
+      gazeX: [{ at: 0, to: 0.7 }, { at: 16, to: 0, hz: 2.5 }],
+      gazeY: [{ at: 0, to: -0.6 }, { at: 16, to: 0, hz: 2.5 }],
+      lean: [{ at: 0, to: 0.8, hz: 3 }, { at: 16, to: 0, hz: 1.6 }],
+      roll: [{ at: 0, to: 0.5, hz: 3 }, { at: 16, to: 0, hz: 1.8 }],
+      turn: [{ at: 0, to: 0.4, hz: 3 }, { at: 16, to: 0, hz: 2 }],
+    },
+  },
 };
 
 /** A place a number has yet to be sent to: seconds after firing, the place, and the spring it goes on. */
@@ -532,7 +618,7 @@ export type Accents = {
   /** Seconds after firing at which a blink follows the accent in flight. Null for none. */
   blink: number | null;
   /** The voice: how loud it is asked to be, or null for a voice with no words, how many times its full size it is shown at, and the springs that follow the loudness times that size. */
-  voice: { level: number | null; amount: number; clock: number; quiet: number; side: number; quick: Follower; head: Follower; phrase: Follower; tilt: Follower };
+  voice: { level: number | null; amount: number; clock: number; quiet: number; side: number; phrases: number; avg: number; emph: number; cool: number; loud: number; quick: Follower; head: Follower; phrase: Follower; tilt: Follower };
 };
 type Follower = { value: number; speed: number };
 const follower = (): Follower => ({ value: 0, speed: 0 });
@@ -552,7 +638,7 @@ export function newAccents(): Accents {
     swell: { value: 0, speed: 0 },
     ripple: null,
     blink: null,
-    voice: { level: 0, amount: 0, clock: 0, quiet: VOICE.breath, side: -1, quick: follower(), head: follower(), phrase: follower(), tilt: follower() },
+    voice: { level: 0, amount: 0, clock: 0, quiet: VOICE.breath, side: -1, phrases: 0, avg: 0, emph: 0, cool: 0, loud: 0, quick: follower(), head: follower(), phrase: follower(), tilt: follower() },
   };
 }
 
@@ -563,7 +649,7 @@ export function newAccents(): Accents {
  * one of them must be free.
  */
 export function pickAccent(state: Accents, random = Math.random, among: readonly AccentName[] = ACCENT_NAMES): AccentName {
-  const free = among.filter((name) => state.waits[name] === 0);
+  const free = among.filter((name) => (state.waits[name] ?? 0) === 0);
   let roll = random() * free.reduce((sum, name) => sum + ACCENTS[name].weight, 0);
   for (const name of free) {
     roll -= ACCENTS[name].weight;
@@ -714,7 +800,7 @@ export function fireAccent(state: Accents, name: AccentName, feel: AccentFeeling
       damping: moment.damping ?? 1,
     }));
   }
-  for (const other of ACCENT_NAMES) state.waits[other] = Math.max(0, state.waits[other] - 1);
+  for (const other of ACCENT_NAMES) state.waits[other] = Math.max(0, (state.waits[other] ?? 0) - 1);
   state.waits[name] = accent.rest;
   return true;
 }
@@ -771,6 +857,17 @@ export function accentBlink(state: Accents) {
 export function voicing(state: Accents, level: number | null, amount: number) {
   state.voice.level = level === null ? null : Math.min(1, Math.max(0, level));
   state.voice.amount = Math.max(0, amount);
+}
+
+/**
+ * The voice just now, for the hands: `beat` follows the loudness quickly and `phrase` is 1 inside a phrase and 0 in a
+ * breath, both 0 to 1 whatever the voice's size; `phrases` counts the phrases begun so far; `emphasis` jumps to
+ * as much as 1 on a word much louder than the voice has been lately, and fades.
+ */
+export function voiceNow(state: Accents) {
+  const { amount, quick, phrase, phrases, emph, loud } = state.voice;
+  const per = amount > 1e-6 ? 1 / amount : 0;
+  return { beat: Math.min(1, Math.max(0, quick.value * per)), phrase: Math.min(1, Math.max(0, phrase.value * per)), phrases, emphasis: amount > 1e-6 ? emph : 0, level: amount > 1e-6 ? Math.min(1, Math.max(0, loud)) : 0 };
 }
 
 /** How loud a voice with no words is, `clock` seconds in: a bump for each syllable, in phrases with a breath between. */
@@ -857,11 +954,24 @@ export function accenting(state: Accents, dt: number) {
     const voice = state.voice;
     voice.clock += step;
     const loud = voice.level === null ? babble(voice.clock) : voice.level;
+    voice.loud = loud;
     if (loud > 0) {
-      if (voice.quiet >= VOICE.breath) voice.side = -voice.side;
+      if (voice.quiet >= VOICE.breath) {
+        voice.side = -voice.side;
+        voice.phrases++;
+      }
       voice.quiet = 0;
     } else voice.quiet += step;
     const talking = voice.quiet < VOICE.breath ? voice.amount : 0;
+    // Emphasis: a word much louder than the voice has been lately. It kicks to 1 and fades over a third of a second,
+    // at most once every 0.6 seconds, so a shouted or stressed word gets a bigger move than the rest.
+    voice.avg += (loud - voice.avg) * Math.min(1, step * 1.2);
+    voice.cool = Math.max(0, voice.cool - step);
+    voice.emph *= Math.exp(-step * 3);
+    if (voice.cool <= 0 && loud > 0.2 && loud > voice.avg * 1.45 + 0.08) {
+      voice.emph = Math.min(1, (loud - voice.avg) * 2.5);
+      voice.cool = 0.6;
+    }
     follow(voice.quick, loud * voice.amount, VOICE.hz, 1, step);
     follow(voice.head, loud * voice.amount, VOICE.headHz, VOICE.headDamping, step);
     follow(voice.phrase, talking, VOICE.phraseHz, 1, step);

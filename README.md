@@ -12,17 +12,17 @@ A face for your agent. Give it a feeling and tell it what your agent is doing. I
 
 ## Usage
 
-[`visi-react`](https://www.npmjs.com/package/visi-react) needs React 18 or 19 and a browser with WebGL.
+`incantly-mascot` needs React 18 or 19 and a browser with WebGL. It is Incantly's own build of visi.
 
 ```sh
-npm install visi-react
+npm install github:Belloabraham121/visi#incantly/variations
 ```
 
 ```tsx
 'use client'
 
 import { useState } from 'react'
-import { Visi, createVisi } from 'visi-react'
+import { Visi, createVisi } from 'incantly-mascot'
 
 export function Face() {
   const [visi] = useState(() => createVisi({ figure: 'visitor' }))
@@ -118,7 +118,7 @@ Pass a React ref to `target` when your agent refers to something on screen. The 
 'use client'
 
 import { useRef, useState } from 'react'
-import { Visi, type VisiStore } from 'visi-react'
+import { Visi, type VisiStore } from 'incantly-mascot'
 
 export function Departure({ visi }: { visi: VisiStore }) {
   const train = useRef<HTMLButtonElement>(null)
@@ -328,12 +328,12 @@ The settings and their ranges are listed under [Accent settings](#accent-setting
 
 `expressTool` creates a tool that a language model can call to show a feeling. It returns a name, a description, a JSON Schema and a `run` function.
 
-The model passes the feeling as three numbers from -1 to 1, named `pleasure`, `arousal` and `dominance`. The description tells the model where each of the eleven named feelings sits on those three axes. The model can also ask for a gesture such as `tilt` or `shake`.
+The model passes the feeling as three numbers from -1 to 1, named `pleasure`, `arousal` and `dominance`. The description tells the model where each named feeling sits on those three axes. In the same call the model can also ask for a gesture such as `tilt` or `shake`, a hand pose such as `thumbs-up` (`hands`), and a dance or routine such as `groove` or `party` (`dance`, with `stop` to end it). A hand pose stays until the model sends another, or `away`. While a dance plays, it moves the hands.
 
 The tool does not set the activity. Your app calls `listen()`, `think()`, `speak()`, `work()` and `idle()` as the conversation moves along.
 
 ```ts
-import { expressTool } from 'visi-react'
+import { expressTool } from 'incantly-mascot'
 
 const express = expressTool(visi)
 ```

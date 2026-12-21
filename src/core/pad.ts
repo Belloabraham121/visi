@@ -25,13 +25,20 @@ export const PAD_POINTS: Record<FeelingName, Pad> = {
   docile: { pleasure: 1, arousal: -1, dominance: -1 },
   disdainful: { pleasure: -1, arousal: -1, dominance: 1 },
   neutral: { pleasure: 0, arousal: 0, dominance: 0 },
+  // Incantly's feelings, between the corners.
+  playful: { pleasure: 0.8, arousal: 0.6, dominance: 0 },
+  proud: { pleasure: 0.6, arousal: 0.5, dominance: 0.9 },
+  sleepy: { pleasure: 0.1, arousal: -0.9, dominance: -0.6 },
+  focused: { pleasure: 0.1, arousal: 0.5, dominance: 0.6 },
+  sad: { pleasure: -0.8, arousal: -0.4, dominance: -0.4 },
 };
 
 /** How sharply a feeling's weight falls with distance. Higher keeps each named feeling pure for further round its point. */
 const POWER = 4;
 /** Closer than this to a named point is that feeling exactly. */
-const ON_POINT = 1e-4;
+export const ON_POINT = 1e-4;
 
+export const padDistance = (a: Pad, b: Pad) => Math.hypot(a.pleasure - b.pleasure, a.arousal - b.arousal, a.dominance - b.dominance);
 const distance = (a: Pad, b: Pad) => Math.hypot(a.pleasure - b.pleasure, a.arousal - b.arousal, a.dominance - b.dominance);
 
 const clamp = (v: number) => Math.min(1, Math.max(-1, v));

@@ -5,6 +5,8 @@ const dir = new URL("../src/core/", import.meta.url);
 const { createVisi, madeOf } = await import(new URL("state.ts", dir));
 const { mount } = await import(new URL("render.ts", dir));
 const { expressTool } = await import(new URL("express.ts", dir));
+const { POSE_NAMES } = await import(new URL("hands.ts", dir));
+const { DANCE_NAMES, ROUTINE_NAMES, ROUTINES } = await import(new URL("dances.ts", dir));
 const { ACCENT_NAMES, ACCENTS, ACCENT } = await import(new URL("accents.ts", dir));
 const { PAD_POINTS } = await import(new URL("pad.ts", dir));
 const { FEELING_NAMES, EASED } = await import(new URL("feelings.ts", dir));
@@ -77,16 +79,16 @@ function fakeCanvas() {
   return { canvas: { getContext: () => gl, clientWidth: 800, clientHeight: 880, width: 0, height: 0, getBoundingClientRect: () => ({ left: 0, top: 0 }) }, seen };
 }
 
-// The resting mood left out, and the eleven feelings.
+// The resting mood left out, and the sixteen feelings.
 {
   const visi = createVisi({ figure: "visitor" });
   check("createVisi with no restingMood rests in neutral", JSON.stringify(visi.state.restingMood) === JSON.stringify(PAD_POINTS.neutral));
-  check("eleven feelings, each with a point", FEELING_NAMES.length === 11 && FEELING_NAMES.every((name) => PAD_POINTS[name]), FEELING_NAMES.join(", "));
+  check("sixteen feelings, each with a point", FEELING_NAMES.length === 16 && FEELING_NAMES.every((name) => PAD_POINTS[name]), FEELING_NAMES.join(", "));
   const { sharesAt } = await import(new URL("pad.ts", dir));
   const quiet = sharesAt({ pleasure: 0.6, arousal: -0.6, dominance: 0.2 });
   const corner = sharesAt({ pleasure: 1, arousal: -1, dominance: 1 });
   check("numbers that are pleasant and quiet land on calm, and so does calm's old corner", quiet.calm > 0.6 && corner.calm > 0.8 && sharesAt(PAD_POINTS.warm).warm === 1, `${Math.round(quiet.calm * 100)}% and ${Math.round(corner.calm * 100)}%`);
-  check("eight heads without Tall, seven named figures, and every pair may be shown", HEAD_NAMES.length === 8 && !HEAD_NAMES.includes("tall") && Object.keys(FIGURES).length === 7 && PAIRS.length === 56, `${HEAD_NAMES.join(", ")} | ${Object.keys(FIGURES).join(", ")}`);
+  check("thirteen heads without Tall, twelve named figures, and every pair may be shown", HEAD_NAMES.length === 13 && !HEAD_NAMES.includes("tall") && Object.keys(FIGURES).length === 12 && PAIRS.length === 156, `${HEAD_NAMES.join(", ")} | ${Object.keys(FIGURES).join(", ")}`);
   check("the old name of a head is refused", thrown(() => createVisi({ head: "tall", body: "slight" }))?.includes('no head named "tall"') ?? false);
 }
 
@@ -148,7 +150,7 @@ function fakeCanvas() {
   asks.length = 0;
   for (const name of ACCENT_NAMES) visi.accent(name);
   check("speaking still accepts every accent", asks.map((ask) => ask.which).join(",") === ACCENT_NAMES.join(","));
-  check("fifteen kinds, in lowercase with hyphens", ACCENT_NAMES.length === 15 && ACCENT_NAMES.every((name) => /^[a-z]+(-[a-z]+)*$/.test(name) && ACCENTS[name]), ACCENT_NAMES.join(", "));
+  check("twenty kinds, in lowercase with hyphens", ACCENT_NAMES.length === 20 && ACCENT_NAMES.every((name) => /^[a-z]+(-[a-z]+)*$/.test(name) && ACCENTS[name]), ACCENT_NAMES.join(", "));
 }
 
 // voice(): beside the state.
@@ -220,8 +222,8 @@ function fakeCanvas() {
   madeOf(visi).live.asked.add((ask) => asks.push(ask));
   const tool = expressTool(visi);
   const warm = { pleasure: 0.5, arousal: 0, dominance: 0.25 };
-  check("the tool's schema needs pleasure, arousal and dominance and takes no named feeling", tool.schema.required.join(",") === "pleasure,arousal,dominance" && !("feeling" in tool.schema.properties) && tool.schema.properties.gesture.enum.length === 15);
-  check("the tool's description gives each of the eleven feelings with its point", FEELING_NAMES.every((name) => tool.description.includes(`${name} (`)) && tool.description.includes("delighted (very pleased) at 1, 1, 1"));
+  check("the tool's schema needs pleasure, arousal and dominance and takes no named feeling", tool.schema.required.join(",") === "pleasure,arousal,dominance" && !("feeling" in tool.schema.properties) && tool.schema.properties.gesture.enum.length === 20);
+  check("the tool's description gives each of the sixteen feelings with its point", FEELING_NAMES.every((name) => tool.description.includes(`${name} (`)) && tool.description.includes("delighted (very pleased) at 1, 1, 1"));
   const idle = tool.run({ ...warm, gesture: "tilt" });
   check("the three numbers are shown as given, and the line back names the nearest feeling", visi.state.feeling.pleasure === 0.5 && visi.state.feeling.arousal === 0 && visi.state.feeling.dominance === 0.25 && idle.includes("Showing pleasure 0.5, arousal 0, dominance 0.25, nearest to warm."), idle);
   check("a gesture asked for while idle leaves the feeling shown and says why none was made", asks.length === 0 && idle.includes("only while speaking or listening"), idle);
@@ -253,6 +255,33 @@ function fakeCanvas() {
   const named = tool.run({ feeling: "warm" });
   const junk = tool.run("warm");
   check("a call with a number missing, with a name alone or with plain text shows nothing and says what is needed", visi.state === before && [missing, named, junk].every((line) => line.startsWith("No feeling was shown.") && line.includes('"pleasure", "arousal" and "dominance"')), missing);
+}
+
+// The tool: hand poses and dances beside the feeling.
+{
+  const visi = createVisi({ figure: "visitor" });
+  const tool = expressTool(visi);
+  const warm = { pleasure: 0.5, arousal: 0, dominance: 0.25 };
+  check("the tool offers every hand pose with what it means", tool.schema.properties.hands.enum.length === POSE_NAMES.length && tool.schema.properties.hands.description.includes("thumbs-up (a right answer, well done)"));
+  check("the tool offers stop, every dance and every routine", tool.schema.properties.dance.enum.length === 1 + DANCE_NAMES.length + ROUTINE_NAMES.length && tool.schema.properties.dance.enum[0] === "stop" && tool.schema.properties.dance.description.includes("party (groove, then disco"));
+  check("hands and dance are not required", !tool.schema.required.includes("hands") && !tool.schema.required.includes("dance"));
+  const thumbs = tool.run({ ...warm, hands: "Thumbs up" });
+  check("a hand pose is set, written in any case with spaces", visi.state.hands === "thumbs-up" && thumbs.includes("Hands: thumbs-up."), thumbs);
+  const badHands = tool.run({ ...warm, hands: "salute" });
+  check("a wrong hand pose leaves the hands and the feeling and names the poses", visi.state.hands === "thumbs-up" && badHands.includes("nearest to warm") && badHands.includes('"hands" must be one of'), badHands.slice(0, 120));
+  visi.form("ball");
+  const danced = tool.run({ ...warm, dance: "Raise the roof" });
+  check("a dance starts, out of the ball", visi.state.dance === "raise-the-roof" && visi.state.form === "figure" && danced.includes("Dancing raise-the-roof."), danced);
+  const both = tool.run({ ...warm, dance: "party", hands: "wave" });
+  check("a routine starts, and hands given while dancing wait for the dance to stop", visi.state.routine === ROUTINES.party && visi.state.dance === null && visi.state.hands === "wave" && both.includes("Dancing the routine party.") && both.includes("when the dance stops"), both);
+  const stopped = tool.run({ ...warm, dance: "stop" });
+  check("stop ends the routine", visi.state.routine === null && visi.state.dance === null && stopped.includes("Stopped dancing."), stopped);
+  const again = tool.run({ ...warm, dance: "stop" });
+  check("stop when not dancing says so", again.includes("Was not dancing."), again);
+  const badDance = tool.run({ ...warm, dance: "moonwalk", gesture: "tilt" });
+  check("a wrong dance starts nothing, names the dances and still answers for the gesture", visi.state.dance === null && badDance.includes('"dance" must be stop or one of') && badDance.includes("No gesture was made."), badDance.slice(0, 160));
+  const noFeeling = tool.run({ dance: "groove" });
+  check("a dance with no feeling numbers starts nothing", visi.state.dance === null && noFeeling.startsWith("No feeling was shown."), noFeeling);
 }
 
 /**

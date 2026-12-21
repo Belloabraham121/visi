@@ -8,6 +8,8 @@ import { BALL_GLSL } from "./ball-glsl.ts";
 import { SLICE } from "../parts/figure.ts";
 import { SAMPLES } from "../parts/heads.ts";
 import { BLOBS } from "../sprouts.ts";
+import { LOOK_HEAD, LOOK_SWITCH, LOOK_TOOLS } from "./looks/core-glsl.ts";
+import { HANDS_GLSL } from "./hands-glsl.ts";
 
 const f = (value: number) => value.toFixed(5);
 
@@ -17,7 +19,11 @@ void main() { gl_Position = vec4(aPos, 0.0, 1.0); }
 `;
 
 export const FRAGMENT = /* glsl */ `
+#ifdef GL_OES_standard_derivatives
+#extension GL_OES_standard_derivatives : enable
+#endif
 precision highp float;
+${LOOK_HEAD}
 const int BLOBS = ${BLOBS};
 
 uniform vec2 uRes;
@@ -56,11 +62,21 @@ uniform vec2 uReach;     // how far the head pushes out towards what it looks at
 
 // Set once a pixel in main(): how full the jaw is. It is uChin at rest and fullest as the head becomes the ball.
 float gChin;
+// What the looks read about a pixel, set as the figure is drawn.
+float gBodyDist;
+vec2 gBodyAt;
+float gHeadDist;
+vec3 gNormal;
+float gFacing;
+float gHeadCover;
+float gEyeCore;
+vec3 gHeadShare;
 
 uniform float uClock;    // seconds
 
 ${COLOUR}
 ${BALL_GLSL}
+${HANDS_GLSL}
 
 mat3 turnMatrix(vec3 turn) {
   float cy = cos(turn.x), sy = -sin(turn.x);
@@ -249,6 +265,67 @@ vec2 eye(vec2 at, float side, float open, float aa) {
   return vec2(1.0 - smoothstep(-aa, aa, d), exp(-max(d, 0.0) / (0.6 * mean)));
 }
 
+// The mouth, below the eyes and drawn as they are, in light.
+uniform vec4 uMouth;      // how open (0 shut to 1 wide), its curve (-1 a frown to 1 a smile), its half-width in units, 0 hidden to 1 shown
+uniform vec4 uMouthForm;  // how round it is (1 an "o"), the smile lines at its corners (0 to 1), how far below the eyes, how pressed (cross)
+
+float mouthSegment(vec2 p, vec2 a, vec2 b, float r) {
+  vec2 pa = p - a;
+  vec2 ba = b - a;
+  float h = clamp(dot(pa, ba) / max(dot(ba, ba), 1e-8), 0.0, 1.0);
+  return length(pa - ba * h) - r;
+}
+
+// Returns the solid core in x and the glow round it in y. 'at' is from the mouth's middle, in units.
+// The mouth is a curved line; it opens along that curve, more in the middle than at the corners.
+// A smile opens like a D (the lower lip drops); a frown opens the other way. Round, it becomes an "o".
+// Smiling, a short line at each corner shows where the cheek lifts.
+vec2 mouth(vec2 at, float aa) {
+  float w = max(uMouth.z, 1e-3);
+  float open = clamp(uMouth.x, 0.0, 1.0) * (1.0 - 0.6 * uMouthForm.w);
+  float curve = clamp(uMouth.y, -1.0, 1.0);
+  float round_ = clamp(uMouthForm.x, 0.0, 1.0);
+  // Round, the mouth narrows.
+  float wide = w * mix(1.0, 0.55, round_);
+  float u = clamp(at.x / wide, -1.0, 1.0);
+  float bow = 1.0 - u * u;
+  // The middle line: the corners lift for a smile and drop for a frown.
+  float lift = curve * 0.38 * wide;
+  float mid = lift * (u * u - 0.35);
+  float thick = 0.13 * w;
+  float tall = open * w * mix(1.15, 1.0, round_);
+  // A smile keeps the top lip near the line and drops the lower; a frown the other way; round opens both.
+  float smileOpen = max(curve, 0.0) * (1.0 - round_);
+  float frownOpen = max(-curve, 0.0) * (1.0 - round_);
+  float top = mid + tall * pow(bow, 0.6) * mix(0.5, 0.12, smileOpen) * mix(1.0, 1.6, frownOpen);
+  float low = mid - tall * pow(bow, 0.6) * mix(0.5, 1.0, smileOpen) * mix(1.0, 0.25, frownOpen);
+  float over = abs(at.x) - wide;
+  float inside = max(at.y - top, low - at.y);
+  float d = length(max(vec2(over, inside), 0.0)) + min(max(over, inside), 0.0) - thick;
+  // Round: an "o" of the same height.
+  float oh = max(tall * 0.9 + thick, thick * 1.6);
+  float ring = (length(at / vec2(wide * 0.75 + thick, oh)) - 1.0) * min(wide, oh);
+  d = mix(d, ring, round_);
+  // The smile lines: short strokes just past each corner, leaning in like a lifted cheek.
+  float lines = clamp(uMouthForm.y, 0.0, 1.0) * (1.0 - round_);
+  float cheek = 1.0;
+  if (lines > 0.01) {
+    float s = sign(at.x + 1e-5);
+    // It grows out of the mouth's own corner and curls up past it, one piece with the mouth, thinning to its tip.
+    vec2 corner = vec2(s * wide, lift * 0.65);
+    vec2 a = corner;
+    vec2 b = corner + vec2(s * 0.1 * w, 0.3 * w) * lines;
+    float along = clamp(dot(at - a, b - a) / max(dot(b - a, b - a), 1e-8), 0.0, 1.0);
+    cheek = mouthSegment(at, a, b, thick * mix(1.0, 0.7, along));
+    // Blended into the mouth, so there is no gap and no seam where they meet.
+    float k = 0.06 * w;
+    float h = clamp(0.5 + 0.5 * (cheek - d) / k, 0.0, 1.0);
+    d = mix(cheek, d, h) - k * h * (1.0 - h);
+  }
+  float core = 1.0 - smoothstep(-aa, aa, d);
+  return vec2(core, exp(-max(d, 0.0) / (0.35 * w)));
+}
+
 vec4 bodyLayer(vec2 p, vec3 headAt, vec3 pivot, float soft, float needles, float px) {
   if (uFace > 0.5) return vec4(0.0);
   float top = uBody.x;
@@ -335,11 +412,25 @@ vec4 bodyLayer(vec2 p, vec3 headAt, vec3 pivot, float soft, float needles, float
       bodyColor = mix(bodyColor, vec3(1.0), 0.6 * uShow.x * (fur / max(uFur, 1e-4)) * lift * max(1.0 - off, 0.0) * smoothstep(0.0, -2.0 * pitch, bd));
     }
   }
+  gBodyDist = bd;
+  gBodyAt = cp;
   return vec4(bodyColor * bodyAlpha, bodyAlpha);
 }
 
+${LOOK_TOOLS}
+${LOOK_SWITCH}
+
 void main() {
-  vec2 p = (gl_FragCoord.xy - 0.5 * uRes) / uUnit - vec2(0.0, uLift);
+  gBodyDist = 1.0;
+  gBodyAt = vec2(0.0);
+  gHeadDist = 1.0;
+  gNormal = vec3(0.0, 0.0, 1.0);
+  gFacing = 1.0;
+  gHeadCover = 0.0;
+  gEyeCore = 0.0;
+  gHeadShare = vec3(0.0);
+  vec2 frag = lookCoord(gl_FragCoord.xy);
+  vec2 p = (frag - 0.5 * uRes) / uUnit - vec2(0.0, uLift);
   // A close portrait leans in about its centre. The bust leans in about the neck.
   vec2 root = uFace > 0.5 ? vec2(0.0) : vec2(0.0, uBody.x - 0.13);
   float zoom = uFace > 0.5 ? mix(1.0, uZoom, 0.25) : uZoom;
@@ -375,6 +466,8 @@ void main() {
   vec3 headAt = mix(vec3(uSway + uReach.x, uReach.y, 0.0), vec3(BALL_AT, 0.0), smoothstep(0.0, 0.9, uBall));
   // The ball bobs with its jiggle.
   headAt.y += 0.022 * uWobble * gShape;
+  // A bouncing ball hops, and lands with a squash (the squash is the jiggle set from the render).
+  if (uBallMove.x > 1.5 && uBallMove.x < 2.5) headAt.y += gShape * uBallR * 0.55 * abs(sin(uBallMove.y * 3.4));
   // The head turns about a point low in the skull. The ball turns about its own middle.
   vec3 pivot = vec3(0.0, uHead.z, 0.0) * (1.0 - gShape);
 
@@ -419,6 +512,11 @@ void main() {
     vec3 found = ballWalk(gSpin * (turn * ro), gSpin * (turn * vec3(0.0, 0.0, -1.0)), max(EDGE, 1.2 * px), foot);
     headAlpha = found.x;
     hit = found.x >= 1.0;
+    // A ray that missed the ball altogether keeps its real distance to it, so looks that draw round the ball stay near it.
+    // Measured against the ball's own shape the way the pixel lies, so a drop's tip or a cube's corner counts.
+    vec3 missAt = gSpin * (turn * vec3(ro.xy, 0.0));
+    float shapeR = uBallR * ballShapeAt(normalize(missAt + vec3(0.0, 0.0, 1e-5))) / max(ballStretch().y, 1e-3);
+    gHeadDist = hit ? 0.0 : (found.x > 0.0 ? (1.0 - found.x) * 0.01 : clamp(length(ro.xy) - shapeR, 0.01, 1.0));
     // A risen spike glows along its whole length, most at its point.
     lifted = uShow.y * (0.3 * found.z + 0.7 * found.y);
     // Its colour is that of the ball under it, so a spike is made of the same stuff.
@@ -442,6 +540,7 @@ void main() {
     // A ray that misses takes its colour from where it passed closest to the head.
     if (!hit) local = closest;
     headAlpha = hit ? 1.0 : 1.0 - smoothstep(0.0, EDGE, nearest);
+    gHeadDist = hit ? 0.0 : max(nearest - EDGE, 0.0);
     // The fine spikes on the head. Seen end on they are pale dots. Past the
     // outline they stand out from the point the ray passed closest to.
     float fur = uFur * (1.0 - smoothstep(0.0, 0.25, uBall));
@@ -491,9 +590,14 @@ void main() {
     vec3 spun = gSpin * local;
     vec3 share = mix(unstretch(local), spun, gShape) / headHalf;
     // The smooth facing sets the rim and the colour. The bumps are lit separately.
-    vec3 normal = normalize(mix(headNormal(local), normalize(local + 1e-5), gShape));
+    // The ball's facing comes from its own shape, so a gem's faces and a cube's sides catch the light.
+    vec3 ballN = gShape > 0.01 ? ballNormalAt(spun) * gSpin : normalize(local + 1e-5);
+    vec3 normal = normalize(mix(headNormal(local), ballN, gShape));
     float facing = clamp((normal * turn).z, 0.0, 1.0);
     float rim = hit ? 1.0 - facing : 1.0;
+    gNormal = normal * turn;
+    gFacing = hit ? facing : 0.0;
+    gHeadShare = share;
     // The head hides the body behind it completely, even where its own edge pales.
     float cover = headAlpha;
 
@@ -508,20 +612,192 @@ void main() {
 
     // No lamp falls on the ball. A spike gives off more of its own light the higher it stands.
     headColor = mix(headColor, vec3(1.0), 0.6 * lifted);
+    // The ball's own look, once the head has become it: its shape's faces, its surface, and a charge that builds.
+    if (gShape > 0.01) {
+      vec3 vn = normal * turn;
+      vec3 sun = normalize(vec3(-0.45, 0.65, 0.62));
+      float lit = clamp(dot(vn, sun), 0.0, 1.0);
+      vec3 ball = headColor;
+      // Any shape but the round one is lit a little, so its faces and edges read.
+      if (uBallShape > 0.5) ball *= 0.78 + 0.34 * lit;
+      // A gem's faces are flat, so each face takes one clear tone of light.
+      if (uBallShape > 1.5 && uBallShape < 2.5) ball *= 0.62 + 0.55 * floor(lit * 5.0) / 4.0;
+      vec3 b = spun / max(uBallR, 1e-4);
+      float t = uBallMove.y;
+      if (uBallSurface > 0.5 && uBallSurface < 1.5) {
+        // Glass: the colour seen through it, a bright rim and a sharp highlight.
+        float fres = pow(1.0 - clamp(vn.z, 0.0, 1.0), 3.0);
+        float spec = pow(max(dot(reflect(-sun, vn), vec3(0.0, 0.0, 1.0)), 0.0), 60.0);
+        float band = smoothstep(0.08, 0.0, abs(b.y + 0.35 + 0.08 * sin(3.0 * b.x + t)));
+        ball = ball * 0.62 + 0.12 + vec3(0.65) * fres + vec3(1.0) * spec + 0.18 * band;
+      } else if (uBallSurface > 1.5 && uBallSurface < 2.5) {
+        // Bubbles rising inside.
+        float rings = 0.0;
+        float fills = 0.0;
+        for (int i = 0; i < 7; i++) {
+          float fi = float(i);
+          float h = fract(sin(fi * 91.7) * 4375.85);
+          vec2 c = vec2(h * 1.5 - 0.75, fract(t * (0.12 + 0.08 * h) + h * 3.1) * 2.6 - 1.3);
+          float r = 0.07 + 0.08 * fract(h * 7.3);
+          float d = length(b.xy - c);
+          rings = max(rings, smoothstep(0.025, 0.0, abs(d - r)));
+          fills = max(fills, smoothstep(r, r - 0.03, d));
+        }
+        ball = ball * 0.85 + 0.15 + vec3(0.55) * rings + vec3(0.12) * fills;
+      } else if (uBallSurface > 2.5 && uBallSurface < 3.5) {
+        // Circuit: glowing tracks and pads on a dark shell, with light running along them.
+        vec2 g = b.xy * 3.2 + b.z * 1.3;
+        vec2 cell = floor(g);
+        vec2 f = fract(g);
+        float pick = fract(sin(dot(cell, vec2(12.9, 78.2))) * 43758.5);
+        float track = pick < 0.5 ? smoothstep(0.06, 0.0, abs(f.x - 0.5)) : smoothstep(0.06, 0.0, abs(f.y - 0.5));
+        float pad = smoothstep(0.14, 0.08, length(f - 0.5)) * step(0.7, pick);
+        float run = 0.5 + 0.5 * sin(dot(cell, vec2(1.7, 2.3)) - t * 5.0);
+        vec3 shell = mix(vec3(0.04, 0.08, 0.14), ball * 0.35, 0.4);
+        ball = shell + vec3(0.25, 0.95, 1.0) * max(track, pad) * (0.45 + 0.75 * run);
+      } else if (uBallSurface > 3.5 && uBallSurface < 4.5) {
+        // Galaxy: deep space with a soft swirl of colour and twinkling stars.
+        float swirl = sin(3.0 * b.x + 2.0 * sin(2.0 * b.y + t * 0.3)) * sin(2.5 * b.y - 1.5 * b.z + t * 0.2);
+        vec3 space = mix(vec3(0.03, 0.02, 0.12), vec3(0.35, 0.12, 0.55), 0.5 + 0.5 * swirl);
+        space = mix(space, vec3(0.1, 0.35, 0.75), 0.3 * smoothstep(0.2, 0.9, sin(4.0 * b.x - 3.0 * b.y + t * 0.4)));
+        vec2 sc = floor(b.xy * 9.0 + b.z * 3.0);
+        float star = step(0.82, fract(sin(dot(sc, vec2(41.3, 289.1))) * 43758.5));
+        vec2 sf = fract(b.xy * 9.0 + b.z * 3.0) - 0.5 - 0.25 * (vec2(fract(sin(dot(sc, vec2(3.1, 7.7))) * 917.3), fract(sin(dot(sc, vec2(5.3, 1.9))) * 517.1)) - 0.5);
+        float twinkle = 0.5 + 0.5 * sin(t * 3.0 + dot(sc, vec2(7.1, 3.7)));
+        float glint = smoothstep(0.16, 0.0, length(sf)) + 0.5 * smoothstep(0.03, 0.0, min(abs(sf.x), abs(sf.y))) * smoothstep(0.3, 0.0, length(sf));
+        ball = space + vec3(1.0, 0.95, 0.85) * star * glint * (0.6 + 0.4 * twinkle);
+      } else if (uBallSurface > 4.5) {
+        // Magma: dark rock split by glowing cracks that pulse.
+        vec4 v = lookVoronoi(b.xy * 2.6 + vec2(b.z * 1.1, t * 0.05));
+        float crack = smoothstep(0.09, 0.0, v.y);
+        float heat = 0.6 + 0.4 * sin(t * 2.0 + v.z * 3.0);
+        vec3 rock = mix(vec3(0.08, 0.05, 0.05), vec3(0.22, 0.12, 0.1), lit);
+        ball = rock + vec3(1.0, 0.45, 0.08) * crack * heat + vec3(1.0, 0.85, 0.3) * crack * crack * heat * 0.5;
+      }
+      // Charging: the ball fills with light while it works, and a bright band sweeps up it.
+      if (uBallMove.x > 4.5) {
+        float charge = uBallMove.z;
+        float sweep = smoothstep(0.12, 0.0, abs(b.y - mix(-1.1, 1.1, fract(t * 0.6))));
+        ball = mix(ball, vec3(1.0), 0.45 * charge) + vec3(0.5) * sweep * (0.3 + 0.7 * charge);
+      }
+      headColor = mix(headColor, ball, gShape);
+    }
     if (hit && (gSpin * normal).z > 0.0) {
       float aa = 1.5 * px / eyeScale;
       vec2 left = eye(spun.xy / eyeScale - eyeLeft, -1.0, uOpen.x, aa);
       vec2 right = eye(spun.xy / eyeScale - eyeRight, 1.0, uOpen.y, aa);
       float glow = max(left.y, right.y) * uGlow * facing;
       float core = max(left.x, right.x);
+      // The mouth, below the eyes, sliding with them a little as they look. Gone on the ball.
+      float shownMouth = uMouth.w * (1.0 - gShape);
+      if (shownMouth > 0.001) {
+        vec2 mouthAt = vec2(uGaze.x * 0.6, eyeY - uMouthForm.z);
+        vec2 m = mouth(spun.xy - mouthAt, 1.5 * px);
+        core = max(core, m.x * shownMouth);
+        glow = max(glow, m.y * 0.6 * uGlow * facing * shownMouth);
+      }
       headColor = mix(headColor, vec3(1.0), clamp(glow * 0.75, 0.0, 1.0));
       headColor = mix(headColor, vec3(1.0), core);
       headAlpha = max(headAlpha, core);
+      gEyeCore = core;
     }
     paint = headColor * headAlpha + paint * (1.0 - cover);
     alpha = headAlpha + alpha * (1.0 - cover);
+    gHeadCover = cover;
   }
 
-  gl_FragColor = vec4(paint, alpha);
+  // Orbiting: three small lights circle the ball, behind it on the far side of their path.
+  if (uBallMove.x > 3.5 && uBallMove.x < 4.5 && gShape > 0.5) {
+    for (int i = 0; i < 3; i++) {
+      float fi = float(i);
+      float ang = uBallMove.y * (1.6 + 0.3 * fi) + fi * 2.094;
+      vec2 c = headAt.xy + vec2(cos(ang) * 1.75, sin(ang) * 0.45 + 0.1 * (fi - 1.0)) * uBallR * max(uBallBound.y, 1.0);
+      float front = step(0.0, -sin(ang));
+      float dot_ = (1.0 - smoothstep(0.016, 0.02, length(p - c))) * gShape;
+      float halo = (1.0 - smoothstep(0.0, 0.05, length(p - c))) * 0.6 * gShape;
+      float show = max(dot_, halo) * (front > 0.5 ? 1.0 : 1.0 - headAlpha);
+      vec3 col = mix(vec3(1.0, 0.85, 0.45), vec3(1.0), dot_);
+      paint = col * show + paint * (1.0 - show);
+      alpha = show + alpha * (1.0 - show);
+    }
+  }
+
+  // The hands, over everything. They go while the figure gathers into the ball, and the portrait has none.
+  float handDist = 1.0;
+  vec3 handNormal = vec3(0.0, 0.0, 1.0);
+  float handCover = 0.0;
+  vec4 handHome = vec4(0.0);
+  float handSide = 1.0;
+  if (uFace < 0.5) {
+    float keep = 1.0 - smoothstep(0.0, 0.3, uBall);
+    float dR;
+    float dL;
+    vec3 nR;
+    vec3 nL;
+    vec4 right = handLayer(p, uHandR, uFingerR, uThumbR * vec4(1.0, 1.0, 1.0, keep), -1.0, px, dR, nR);
+    vec4 left = handLayer(p, uHandL, uFingerL, uThumbL * vec4(1.0, 1.0, 1.0, keep), 1.0, px, dL, nL);
+    // The nearest hand's distance counts even outside its cover, so outline looks draw a stroke round a lone hand.
+    handDist = min(dR, dL);
+    for (int k = 0; k < 2; k++) {
+      vec4 h = k == 0 ? right : left;
+      if (h.a > 0.0) {
+        paint = h.rgb + paint * (1.0 - h.a);
+        alpha = h.a + alpha * (1.0 - h.a);
+        // The left hand is painted over the right, so on a tie the left is the one seen.
+        if (h.a >= handCover) {
+          handCover = h.a;
+          handDist = k == 0 ? dR : dL;
+          handNormal = k == 0 ? nR : nL;
+          handHome = k == 0 ? uHandR : uHandL;
+          handSide = k == 0 ? -1.0 : 1.0;
+        }
+      }
+    }
+  }
+
+  if (uLook < 0.5) {
+    gl_FragColor = vec4(paint, alpha);
+    return;
+  }
+  Look L;
+  L.paint = paint;
+  L.alpha = alpha;
+  L.colour = alpha > 1e-4 ? paint / alpha : vec3(0.0);
+  // A look's dots, strokes and grain are painted on the figure, not on the glass in front of it: they are read where
+  // the pixel is on the head (turning with it), on the body (moving with it) or on a hand, so they move as it moves.
+  // Kept in pixels, so a pattern's size on screen stays as it was.
+  vec2 on = gHeadCover > 0.5 ? gHeadShare.xy * headR : gBodyAt;
+  if (handCover > 0.5) on = handLocal(p, handHome, handSide) + vec2(3.1, 1.7);
+  L.on = on;
+  L.frag = on / px + 0.5 * uRes;
+  L.screen = gl_FragCoord.xy;
+  L.res = uRes;
+  L.px = px;
+  L.p = p;
+  // The body is flat. For light it is bent round like part of a ball, as the waves are.
+  L.normal = gHeadCover > 0.5 ? gNormal : waveAt(p);
+  L.facing = gHeadCover > 0.5 ? gFacing : clamp(L.normal.z, 0.0, 1.0);
+  L.head = gHeadCover;
+  L.body = bodyAlpha * (1.0 - gHeadCover);
+  L.headDist = gHeadDist;
+  L.bodyDist = gBodyDist;
+  L.eye = gEyeCore;
+  L.share = gHeadShare;
+  L.bodyAt = gBodyAt;
+  L.size = headR;
+  L.time = uClock;
+  // A hand reads to the looks as a piece of body with an outline of its own.
+  if (handCover > 0.5) {
+    L.head = 0.0;
+    L.body = handCover;
+    L.bodyDist = handDist;
+    L.normal = handNormal;
+    L.facing = clamp(handNormal.z, 0.0, 1.0);
+    L.eye = 0.0;
+  } else if (handDist < 0.03) {
+    L.bodyDist = min(L.bodyDist, handDist);
+  }
+  vec4 looked = lookPaint(L);
+  gl_FragColor = vec4(looked.rgb * looked.a, looked.a);
 }
 `;

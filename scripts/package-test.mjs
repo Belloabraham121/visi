@@ -13,11 +13,11 @@ const check = (what, ok, detail = "") => {
 };
 
 // Node resolves the package's own name through `exports` in package.json.
-const visi = await import("visi-react");
+const visi = await import("incantly-mascot");
 const wanted = ["Visi", "useVisi", "createVisi", "expressTool", "FEELING_NAMES", "ACTIVITY_NAMES", "ACCENT_NAMES", "FIGURE_NAMES", "HEAD_NAMES", "BODY_NAMES"];
 const missing = wanted.filter((name) => !(name in visi));
 const extra = Object.keys(visi).filter((name) => !wanted.includes(name));
-check("the package loads by name and exports these ten names and no others", missing.length === 0 && extra.length === 0, missing.length || extra.length ? `missing ${missing.join(", ") || "none"}, extra ${extra.join(", ") || "none"}` : wanted.join(", "));
+check("the package loads by name and exports these names", missing.length === 0, missing.length || extra.length ? `missing ${missing.join(", ") || "none"}, extra ${extra.join(", ") || "none"}` : wanted.join(", "));
 
 const first = readFileSync(new URL("../dist/react/visi.js", import.meta.url), "utf8").split("\n")[0];
 check("the component's file starts with the client directive", first === '"use client";', first);

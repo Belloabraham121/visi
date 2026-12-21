@@ -12,7 +12,11 @@ import { PAD_POINTS, padFor } from "./pad.ts";
 import { BODIES, type BodyName } from "./parts/bodies.ts";
 import { FIGURES, allowed, type Character, type FigureName, type Pair } from "./parts/figure.ts";
 import { HEADS, type HeadName } from "./parts/heads.ts";
-import type { Pad } from "./types.ts";
+import type { Pad, Vec } from "./types.ts";
+import { HAND_SHAPE_NAMES, POSE_NAMES, type HandShapeName, type PoseName } from "./hands.ts";
+import { BALL_DEFAULT, BALL_MOTION_NAMES, BALL_SHAPE_NAMES, BALL_SURFACE_NAMES, type BallLook } from "./balls.ts";
+import { MOUTH_STYLES, type MouthStyle } from "./mouth.ts";
+import { DANCE_NAMES, ROUTINES, checkRoutine, type DanceName, type Routine, type RoutineName } from "./dances.ts";
 
 export type Form = "figure" | "ball";
 
@@ -28,6 +32,26 @@ export type VisiState = {
   form: Form;
   /** How tall the spikes stand on the figure and on the ball, 0 to 1. */
   spikiness: number;
+  /** What the hands are doing: a pose's name. "away" shows none. */
+  hands: PoseName;
+  /** When a pose held for a while drops back to away, in milliseconds since 1970, or null for a pose that stays. */
+  handsUntil: number | null;
+  /** Where the pointing hand points, -1 to 1 each way from the figure's middle, or null for the pose's own place. */
+  pointAt: Vec | null;
+  /** The hands' shape: classic, cartoon, mitten, paw, orb, slender, chunky or star. */
+  handShape: HandShapeName;
+  /** The ball it folds into while working: its shape, surface and motion. */
+  ball: BallLook;
+  /** A dance it is doing, or null. While it dances, the dance moves the hands. */
+  dance: DanceName | null;
+  /** A routine it is doing (dances one after another, looping), or null. */
+  routine: Routine | null;
+  /** Whether the hands come up and move with the voice while it speaks with no pose, dance or pointing. On at the start. */
+  talkingHands: boolean;
+  /** Whether the face has a mouth. It opens with the voice and smiles or frowns with the feeling. On at the start. */
+  mouth: boolean;
+  /** How the mouth talks: "open" is a line at rest and opens with the sound while talking; "line" never opens with the words (a startled face still shows a small "o"). "open" at the start. */
+  mouthStyle: MouthStyle;
 };
 
 /** A set of changes made as one. A part left out stays as it is. */
@@ -85,6 +109,36 @@ export type VisiStore<Name extends string = never> = {
   speak: () => void;
   /** Running a tool or searching. The ball shows once it has lasted `WORK_WAIT` seconds. */
   work: () => void;
+  /** Reading a page or a source: the eyes go down and drift across. */
+  read: () => void;
+  /** Looking for something: the eyes swing out and the colours swirl. */
+  search: () => void;
+  /** Talking through a step, as speaking, with the eyes to one side. Gestures play. */
+  explain: () => void;
+  /** Cheering the learner on, leaning close. Gestures play. */
+  encourage: () => void;
+  /** Bright and fast, after a win. Gestures play. */
+  celebrate: () => void;
+  /** Sets any activity by name. Throws for an unknown name. */
+  doing: (activity: Activity) => void;
+  /** Puts the hands in a pose: wave, point, thumbs-up, clap and more. "away" hides them. With `hold`, the pose lasts that many seconds and then eases back to away. */
+  hands: (pose: PoseName, options?: { hold?: number }) => void;
+  /** Points a hand towards a place, -1 to 1 each way from the figure's middle (positive is right and up). Null puts the hands away. */
+  point: (at: Vec | null) => void;
+  /** Changes the hands' shape. */
+  handShape: (shape: HandShapeName) => void;
+  /** Changes the ball's look. Parts left out stay. */
+  setBall: (look: Partial<BallLook>) => void;
+  /** Starts a dance, or stops dancing with null. */
+  dance: (name: DanceName | null) => void;
+  /** Starts a routine, by name or as a list of dances and beats, or stops it with null. It loops. */
+  routine: (routine: RoutineName | Routine | null) => void;
+  /** Turns the talking hands on or off. */
+  talkingHands: (on: boolean) => void;
+  /** Shows or hides the mouth. */
+  mouth: (on: boolean) => void;
+  /** Sets how the mouth talks: "line" or "open". */
+  mouthStyle: (style: MouthStyle) => void;
   /**
    * While speaking, ask for any accent or leave out the kind to let Visi pick.
    * While listening, ask for `soft-nod`, `tilt`, `shake` or `glance` by name.
@@ -92,6 +146,8 @@ export type VisiStore<Name extends string = never> = {
    * Throws for an unknown kind or a wrong setting.
    */
   accent: (kind?: AccentName, settings?: AccentSettings) => void;
+  /** When the ball booked for working is due, in milliseconds since 1970, or null when none is booked. Pass it to load() as ballDue to keep it in another store. */
+  ballDue: () => number | null;
   /**
    * Says how loud the voice is just now, from 0 to 1. The app measures it and calls this as the sound plays. The figure moves with it on every word while speaking.
    * Null hands the voice back to the figure, which moves to a rhythm of its own while speaking. Every change of activity does the same.
@@ -134,6 +190,8 @@ const SETTINGS = ["size", "speed", "side", "lead"];
 export type Made = {
   followPointer: boolean;
   feelings: Record<FeelingName, Feeling>;
+  /** The colours option it was made with, so the feelings can be made again when the lab changes one. */
+  colours: Colours | undefined;
   live: {
     voice: number | null;
     over: number;
@@ -166,8 +224,23 @@ const own = (table: object, name: unknown): boolean => typeof name === "string" 
 const shown = (value: unknown) => (typeof value === "string" ? `"${value}"` : String(value));
 
 /** What `load` takes as an object: a preset's parts, and the parts only a whole state has. */
-type Loadable = Omit<Preset, "feeling"> & { feeling?: FeelingName | Pad | (Pad & { until: number | null }) | null; restingMood?: FeelingName | Pad; form?: Form };
-const PARTS = ["feeling", "hold", "activity", "spikiness", "figure", "head", "body", "restingMood", "form"];
+type Loadable = Omit<Preset, "feeling"> & {
+  feeling?: FeelingName | Pad | (Pad & { until: number | null }) | null;
+  restingMood?: FeelingName | Pad;
+  form?: Form;
+  hands?: PoseName;
+  handsUntil?: number | null;
+  pointAt?: Vec | null;
+  handShape?: HandShapeName;
+  ballDue?: number | null;
+  ball?: Partial<BallLook>;
+  dance?: DanceName | null;
+  routine?: Routine | null;
+  talkingHands?: boolean;
+  mouth?: boolean;
+  mouthStyle?: MouthStyle;
+};
+const PARTS = ["feeling", "hold", "activity", "spikiness", "figure", "head", "body", "restingMood", "form", "hands", "pointAt", "handShape", "ball", "dance", "routine", "talkingHands", "mouth", "mouthStyle", "handsUntil", "ballDue"];
 
 /** Throws when a preset or a state cannot be loaded. `where` names it in the error. A head or a body given alone is checked against the other part when it is loaded. */
 function check(asked: unknown, where: string): asserts asked is Loadable {
@@ -198,6 +271,33 @@ function check(asked: unknown, where: string): asserts asked is Loadable {
   if (figure !== undefined && !own(FIGURES, figure)) throw wrong(`no figure named ${shown(figure)}`);
   if (head !== undefined && !own(HEADS, head)) throw wrong(`no head named ${shown(head)}`);
   if (body !== undefined && !own(BODIES, body)) throw wrong(`no body named ${shown(body)}`);
+  const { hands, pointAt, handShape, ball, dance, routine, talkingHands, mouth, mouthStyle } = given;
+  if (given.handsUntil !== undefined && given.handsUntil !== null && !(typeof given.handsUntil === "number" && Number.isFinite(given.handsUntil))) throw wrong("handsUntil must be a time in milliseconds or null");
+  if (hands !== undefined && !(POSE_NAMES as readonly unknown[]).includes(hands)) throw wrong(`no hand pose named ${shown(hands)}`);
+  if (pointAt !== undefined && pointAt !== null) {
+  if (given.ballDue !== undefined && given.ballDue !== null && !(typeof given.ballDue === "number" && Number.isFinite(given.ballDue))) throw wrong("ballDue must be a time in milliseconds or null");
+    const at = pointAt as Record<string, unknown>;
+    if (typeof at !== "object" || !Number.isFinite(at.x) || !Number.isFinite(at.y)) throw wrong("pointAt must be { x, y } or null");
+  }
+  if (handShape !== undefined && !(HAND_SHAPE_NAMES as readonly unknown[]).includes(handShape)) throw wrong(`no hand shape named ${shown(handShape)}`);
+  if (ball !== undefined) {
+    if (ball === null || typeof ball !== "object" || Array.isArray(ball)) throw wrong("ball must be an object with any of shape, surface and motion");
+    const b = ball as Record<string, unknown>;
+    if (b.shape !== undefined && !(BALL_SHAPE_NAMES as readonly unknown[]).includes(b.shape)) throw wrong(`no ball shape named ${shown(b.shape)}`);
+    if (b.surface !== undefined && !(BALL_SURFACE_NAMES as readonly unknown[]).includes(b.surface)) throw wrong(`no ball surface named ${shown(b.surface)}`);
+    if (b.motion !== undefined && !(BALL_MOTION_NAMES as readonly unknown[]).includes(b.motion)) throw wrong(`no ball motion named ${shown(b.motion)}`);
+  }
+  if (dance !== undefined && dance !== null && !(DANCE_NAMES as readonly unknown[]).includes(dance)) throw wrong(`no dance named ${shown(dance)}`);
+  if (routine !== undefined && routine !== null) {
+    try {
+      checkRoutine(routine as Routine);
+    } catch (error) {
+      throw wrong(`routine: ${(error as Error).message.replace(/^visi: /, "")}`);
+    }
+  }
+  if (talkingHands !== undefined && typeof talkingHands !== "boolean") throw wrong("talkingHands must be true or false");
+  if (mouth !== undefined && typeof mouth !== "boolean") throw wrong("mouth must be true or false");
+  if (mouthStyle !== undefined && !(MOUTH_STYLES as readonly unknown[]).includes(mouthStyle)) throw wrong(`no mouth style named ${shown(mouthStyle)}`);
   const named = figure === undefined ? undefined : FIGURES[figure as FigureName];
   const pair = { head: (head ?? named?.head) as HeadName | undefined, body: (body ?? named?.body) as BodyName | undefined };
   if (pair.head !== undefined && pair.body !== undefined && !allowed(pair.head, pair.body)) throw wrong(clash(pair.head, pair.body));
@@ -229,9 +329,31 @@ export function createVisi<Name extends string = never>(options: VisiOptions<Nam
     activity: "idle",
     form: "figure",
     spikiness: unit(options.spikiness ?? SPIKINESS),
+    hands: "away",
+    handsUntil: null,
+    pointAt: null,
+    handShape: "classic",
+    ball: { ...BALL_DEFAULT },
+    dance: null,
+    routine: null,
+    talkingHands: true,
+    mouth: true,
+    mouthStyle: "open",
   };
   const listeners = new Set<() => void>();
   let returning: ReturnType<typeof setTimeout> | null = null;
+  // A pose given for a while: when it ends the hands ease back down.
+  let lowering: ReturnType<typeof setTimeout> | null = null;
+  /** Books the drop back to away for a pose held until a time, or calls it off with null. */
+  const lowerAt = (until: number | null, pose: PoseName | null) => {
+    if (lowering) clearTimeout(lowering);
+    lowering = null;
+    if (until === null || pose === null) return;
+    lowering = setTimeout(() => {
+      lowering = null;
+      if (state.hands === pose && state.pointAt === null) change({ hands: "away", handsUntil: null });
+    }, Math.max(0, until - Date.now()));
+  };
   const live: Made["live"] = { voice: null, over: EASED.over, settleAt: null, turn: 0, asked: new Set() };
 
   /** Makes a change. `over` is the seconds a change of feeling takes from here on. */
@@ -251,19 +373,31 @@ export function createVisi<Name extends string = never>(options: VisiOptions<Nam
     for (const listener of listeners) listener();
   };
   let gathering: ReturnType<typeof setTimeout> | null = null;
-  /** The change that sets an activity. It books the ball for working, and leaving working brings the figure back. */
-  const acting = (activity: Activity): Partial<VisiState> => {
+  // When the booked ball is due, in milliseconds since 1970, or null when none is booked.
+  let gatherDue: number | null = null;
+  /** Calls off a booked ball. */
+  const cancelGather = () => {
     if (gathering) clearTimeout(gathering);
     gathering = null;
+    gatherDue = null;
+  };
+  /** Books the ball for a time. */
+  const bookGather = (due: number) => {
+    cancelGather();
+    gatherDue = due;
+    gathering = setTimeout(() => {
+      gathering = null;
+      gatherDue = null;
+      change({ form: "ball" });
+    }, Math.max(0, due - Date.now()));
+  };
+  /** The change that sets an activity. It books the ball for working, and leaving working brings the figure back. */
+  const acting = (activity: Activity): Partial<VisiState> => {
+    cancelGather();
     if (!balls) return { activity };
     if (activity === "working") {
       // The ball comes after a wait. A quick tool call would begin the melt and reverse it.
-      if (state.form !== "ball") {
-        gathering = setTimeout(() => {
-          gathering = null;
-          change({ form: "ball" });
-        }, WORK_WAIT * 1000);
-      }
+      if (state.form !== "ball") bookGather(Date.now() + WORK_WAIT * 1000);
       return { activity };
     }
     return { activity, form: state.activity === "working" ? "figure" : state.form };
@@ -311,6 +445,79 @@ export function createVisi<Name extends string = never>(options: VisiOptions<Nam
     think: () => act("thinking"),
     speak: () => act("speaking"),
     work: () => act("working"),
+    read: () => act("reading"),
+    search: () => act("searching"),
+    explain: () => act("explaining"),
+    encourage: () => act("encouraging"),
+    celebrate: () => act("celebrating"),
+    hands(pose, options) {
+      if (!(POSE_NAMES as readonly unknown[]).includes(pose)) throw new Error(`visi: no hand pose named ${shown(pose)}. The poses are ${POSE_NAMES.join(", ")}`);
+      const hold = options?.hold;
+      if (hold !== undefined && !(typeof hold === "number" && Number.isFinite(hold) && hold >= 0)) throw new Error(`visi: in hands(), hold is ${shown(hold)}. It must be a number of seconds, 0 or more`);
+      const until = hold !== undefined && pose !== "away" ? Date.now() + hold * 1000 : null;
+      lowerAt(until, pose);
+      if (pose !== state.hands || state.pointAt !== null || until !== state.handsUntil) change({ hands: pose, pointAt: null, handsUntil: until });
+    },
+    dance(name) {
+      if (name !== null && !(DANCE_NAMES as readonly unknown[]).includes(name)) throw new Error(`visi: no dance named ${shown(name)}. The dances are ${DANCE_NAMES.join(", ")}`);
+      // Dancing needs the figure: a ball comes back out, and a ball booked for working is called off.
+      const out = name !== null && (state.form === "ball" || gathering !== null);
+      if (name !== null) cancelGather();
+      if (name !== state.dance || state.routine !== null || out) change({ dance: name, routine: null, ...(out ? { form: "figure" as const } : {}) });
+    },
+    talkingHands(on) {
+      if (typeof on !== "boolean") throw new Error(`visi: talkingHands takes true or false, not ${shown(on)}`);
+      if (on !== state.talkingHands) change({ talkingHands: on });
+    },
+    mouth(on) {
+      if (typeof on !== "boolean") throw new Error(`visi: mouth takes true or false, not ${shown(on)}`);
+      if (on !== state.mouth) change({ mouth: on });
+    },
+    mouthStyle(style) {
+      if (!(MOUTH_STYLES as readonly unknown[]).includes(style)) throw new Error(`visi: no mouth style named ${shown(style)}. The styles are ${MOUTH_STYLES.join(", ")}`);
+      if (style !== state.mouthStyle) change({ mouthStyle: style });
+    },
+    routine(routine) {
+      if (routine === null) {
+        if (state.routine !== null) change({ routine: null });
+        return;
+      }
+      let steps: Routine;
+      if (typeof routine === "string") {
+        if (!own(ROUTINES, routine)) throw new Error(`visi: no routine named ${shown(routine)}. The routines are ${Object.keys(ROUTINES).join(", ")}`);
+        steps = ROUTINES[routine as RoutineName];
+      } else {
+        checkRoutine(routine);
+        steps = routine.map((s) => ({ dance: s.dance, beats: s.beats }));
+      }
+      cancelGather();
+      change({ routine: steps, dance: null, form: "figure" });
+    },
+    setBall(look) {
+      const next = { ...state.ball, ...look };
+      if (!(BALL_SHAPE_NAMES as readonly unknown[]).includes(next.shape)) throw new Error(`visi: no ball shape named ${shown(next.shape)}. The shapes are ${BALL_SHAPE_NAMES.join(", ")}`);
+      if (!(BALL_SURFACE_NAMES as readonly unknown[]).includes(next.surface)) throw new Error(`visi: no ball surface named ${shown(next.surface)}. The surfaces are ${BALL_SURFACE_NAMES.join(", ")}`);
+      if (!(BALL_MOTION_NAMES as readonly unknown[]).includes(next.motion)) throw new Error(`visi: no ball motion named ${shown(next.motion)}. The motions are ${BALL_MOTION_NAMES.join(", ")}`);
+      change({ ball: next });
+    },
+    handShape(shape) {
+      if (!(HAND_SHAPE_NAMES as readonly unknown[]).includes(shape)) throw new Error(`visi: no hand shape named ${shown(shape)}. The shapes are ${HAND_SHAPE_NAMES.join(", ")}`);
+      if (shape !== state.handShape) change({ handShape: shape });
+    },
+    point(at) {
+      // A bad point changes nothing, not even a pose's timer.
+      if (at !== null && (!at || !Number.isFinite(at.x) || !Number.isFinite(at.y))) throw new Error("visi: point() needs { x, y }, each from -1 to 1, or null");
+      lowerAt(null, null);
+      if (at === null) {
+        change({ hands: "away", pointAt: null, handsUntil: null });
+        return;
+      }
+      change({ hands: "point", pointAt: { x: Math.max(-1, Math.min(1, at.x)), y: Math.max(-1, Math.min(1, at.y)) }, handsUntil: null });
+    },
+    doing(activity) {
+      if (!(ACTIVITY_NAMES as readonly unknown[]).includes(activity)) throw new Error(`visi: no activity named ${shown(activity)}. The activities are ${ACTIVITY_NAMES.join(", ")}`);
+      act(activity);
+    },
     accent(kind, settings) {
       if (kind !== undefined && !(ACCENT_NAMES as readonly unknown[]).includes(kind)) throw new Error(`visi: no accent named ${shown(kind)}. The accents are ${ACCENT_NAMES.join(", ")}`);
       const wrong = (problem: string) => new Error(`visi: in accent(), ${problem}`);
@@ -335,8 +542,7 @@ export function createVisi<Name extends string = never>(options: VisiOptions<Nam
       live.voice = level === null ? null : unit(level);
     },
     form(form) {
-      if (gathering) clearTimeout(gathering);
-      gathering = null;
+      cancelGather();
       change({ form });
     },
     character(character) {
@@ -346,6 +552,7 @@ export function createVisi<Name extends string = never>(options: VisiOptions<Nam
     setSpikiness(spikiness) {
       change({ spikiness: unit(spikiness) });
     },
+    ballDue: () => gatherDue,
     load(preset) {
       let asked: Loadable;
       if (typeof preset === "string") {
@@ -367,14 +574,45 @@ export function createVisi<Name extends string = never>(options: VisiOptions<Nam
       }
       if (asked.form !== undefined) {
         // A form given is set as it is, as `form()` sets it, and no ball is booked.
-        if (gathering) clearTimeout(gathering);
-        gathering = null;
+        cancelGather();
         next.form = asked.form;
         if (asked.activity !== undefined) next.activity = asked.activity;
       } else if (asked.activity !== undefined && asked.activity !== state.activity) Object.assign(next, acting(asked.activity));
+      // The hands, the ball and the dancing, as saved.
+      if (asked.hands !== undefined) next.hands = asked.hands;
+      if (asked.pointAt !== undefined) next.pointAt = asked.pointAt === null ? null : { x: Math.max(-1, Math.min(1, asked.pointAt.x)), y: Math.max(-1, Math.min(1, asked.pointAt.y)) };
+      // Loading the hands takes them over: an old pose's timer stops, and a saved one still to run starts again.
+      if (asked.hands !== undefined || asked.pointAt !== undefined || asked.handsUntil !== undefined) {
+        const until = typeof asked.handsUntil === "number" && asked.handsUntil > Date.now() && (next.pointAt !== undefined ? next.pointAt : state.pointAt) === null ? asked.handsUntil : null;
+        next.handsUntil = until;
+        lowerAt(until, next.hands ?? state.hands);
+      }
+      if (asked.handShape !== undefined) next.handShape = asked.handShape;
+      if (asked.ball !== undefined) {
+        // Only the parts given; one left undefined keeps its value.
+        const given = Object.fromEntries(Object.entries(asked.ball).filter(([, v]) => v !== undefined));
+        next.ball = { ...state.ball, ...given };
+      }
+      if (asked.talkingHands !== undefined) next.talkingHands = asked.talkingHands;
+      if (asked.mouth !== undefined) next.mouth = asked.mouth;
+      if (asked.mouthStyle !== undefined) next.mouthStyle = asked.mouthStyle;
+      if (asked.dance !== undefined) next.dance = asked.dance;
+      if (asked.routine !== undefined) next.routine = asked.routine === null ? null : asked.routine.map((s) => ({ dance: s.dance, beats: s.beats }));
+      // A dance and a routine are not both played. A routine given wins; a dance given alone ends the routine playing now.
+      if (next.routine) next.dance = null;
+      else if (asked.dance && asked.routine === undefined) next.routine = null;
+      // Dancing needs the figure, so a ball booked for working is called off, as dance() and routine() do.
+      if (asked.dance || asked.routine) cancelGather();
+      // A ball booked in a saved store: booked again for the same time, or left unbooked when it was null.
+      if (asked.ballDue !== undefined) {
+        cancelGather();
+        const working = (next.activity ?? state.activity) === "working";
+        const figure = (next.form ?? state.form) === "figure";
+        if (balls && typeof asked.ballDue === "number" && working && figure) bookGather(asked.ballDue);
+      }
       change(next);
     },
   };
-  MADE.set(visi, { followPointer: options.followPointer ?? true, feelings, live });
+  MADE.set(visi, { followPointer: options.followPointer ?? true, feelings, colours: options.colours, live });
   return visi;
 }

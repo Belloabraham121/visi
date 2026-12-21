@@ -23,6 +23,8 @@ export type Program = {
 
 /** Compiles the figure's shader and binds a full-screen triangle. */
 export function createProgram(gl: WebGLRenderingContext): Program {
+  // The looks draw their lines with screen-space slopes where the browser has them.
+  gl.getExtension("OES_standard_derivatives");
   const program = gl.createProgram();
   if (!program) throw new Error("Could not create program");
   gl.attachShader(program, compile(gl, gl.VERTEX_SHADER, VERTEX));

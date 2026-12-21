@@ -72,6 +72,12 @@ export const FIGURES = {
   lantern: { head: "pebble", body: "column", sink: 0.03 },
   flame: { head: "drop", body: "taper", sink: 0.03 },
   warden: { head: "dome", body: "square", sink: 0.03 },
+  // Incantly's figures.
+  orbit: { head: "orb", body: "round", sink: 0.03 },
+  ember: { head: "acorn", body: "bell", sink: 0.03 },
+  bloom: { head: "bulb", body: "sprite", sink: 0.03 },
+  nova: { head: "bun", body: "cape", sink: 0.02 },
+  atlas: { head: "egg", body: "broad", sink: 0.03 },
 } as const satisfies Record<string, Pair & { sink: number }>;
 
 export type FigureName = keyof typeof FIGURES;

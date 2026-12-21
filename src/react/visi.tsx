@@ -12,7 +12,7 @@ function watchMotion(onChange: () => void) {
   return () => media.removeEventListener("change", onChange);
 }
 
-type Props = Pick<MountOptions, "target" | "framing" | "still"> & {
+type Props = Pick<MountOptions, "target" | "framing" | "still" | "look" | "lookAmount" | "lookSize" | "lookInk" | "lookPaper"> & {
   visi: VisiStore;
   className?: string;
   style?: CSSProperties;
@@ -21,7 +21,7 @@ type Props = Pick<MountOptions, "target" | "framing" | "still"> & {
 };
 
 /** Shows a visi. The canvas fills its box and is clear where the figure is not. */
-export function Visi({ visi, target, framing, still, className, style, label = "A figure with two glowing eyes" }: Props) {
+export function Visi({ visi, target, framing, still, look, lookAmount, lookSize, lookInk, lookPaper, className, style, label = "A figure with two glowing eyes" }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const mounted = useRef<Mounted | null>(null);
   const reduced = useSyncExternalStore(
@@ -30,7 +30,7 @@ export function Visi({ visi, target, framing, still, className, style, label = "
     () => false,
   );
   // Reduced motion gets each state as a still.
-  const options: MountOptions = { target, framing, still: still || reduced };
+  const options: MountOptions = { target, framing, still: still || reduced, look, lookAmount, lookSize, lookInk, lookPaper };
   const live = useRef(options);
 
   useEffect(() => {
