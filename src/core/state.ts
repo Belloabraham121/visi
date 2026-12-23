@@ -160,6 +160,8 @@ export type IncantlyStore<Name extends string = never> = {
   character: (character: { figure?: FigureName; head?: HeadName; body?: BodyName }) => void;
   /** Changes how tall the spikes stand, 0 to 1. */
   setSpikiness: (spikiness: number) => void;
+  /** Updates the feelings' colours in place without recreating the WebGL context. */
+  setColours: (colours: Colours | undefined) => void;
   /** Makes a set of changes as one change: a preset's name, an object of the same shape, or a whole state read from `state`. Throws for an unknown name or a wrong part. */
   load: (preset: Name | Preset | IncantlyState) => void;
 };
@@ -192,6 +194,8 @@ export type Made = {
   feelings: Record<FeelingName, Feeling>;
   /** The colours option it was made with, so the feelings can be made again when the lab changes one. */
   colours: Colours | undefined;
+  /** Incremented whenever `setColours` updates the palette in place. */
+  coloursVersion: number;
   live: {
     voice: number | null;
     over: number;
@@ -420,6 +424,8 @@ export function createIncantly<Name extends string = never>(options: IncantlyOpt
     return { feeling: { ...padFor(feeling), until } };
   };
 
+  const made: Made = { followPointer: options.followPointer ?? true, feelings, colours: options.colours, coloursVersion: 0, live };
+
   const incantly: IncantlyStore<Name> = {
     get state() {
       return state;
@@ -612,7 +618,13 @@ export function createIncantly<Name extends string = never>(options: IncantlyOpt
       }
       change(next);
     },
+    setColours(colours) {
+      const nextFeelings = feelingsWith(colours);
+      made.colours = colours;
+      made.feelings = nextFeelings;
+      made.coloursVersion += 1;
+    },
   };
-  MADE.set(incantly, { followPointer: options.followPointer ?? true, feelings, colours: options.colours, live });
+  MADE.set(incantly, made);
   return incantly;
 }

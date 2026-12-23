@@ -99,6 +99,7 @@ export function mount(canvas: HTMLCanvasElement, incantly: { readonly state: Inc
   // The feelings this incantly shows: the designed ones, or those with its colours option applied.
   // Made again here, so a feeling defined after the store was made is in it before the first frame.
   let shown = made ? feelingsWith(made.colours) : FEELINGS;
+  let seenColours = made?.coloursVersion ?? 0;
   if (shown.calm.ramp.length !== RAMP_STOPS * 3 || shown.calm.body.length !== PATCH_COUNT * 3) throw new Error("incantly: a feeling's colours do not match the shader");
   gl.clearColor(0, 0, 0, 0);
 
@@ -250,11 +251,21 @@ export function mount(canvas: HTMLCanvasElement, incantly: { readonly state: Inc
       seenLab = labStamp();
       // Made again from the current definitions, with this store's colours, so an edited feeling shows as edited.
       shown = made ? feelingsWith(made.colours) : FEELINGS;
+      seenColours = made?.coloursVersion ?? 0;
       from = figure;
       to = figureFor(pair);
       morph = 0;
       feelings = feelingsFor(shown, HEADS[pair.head].feelings);
       feelingAt(point, wanted, feelings);
+    }
+    // Live colour update via `setColours` — updates shader palette in place without recreating WebGL.
+    if (made && made.coloursVersion !== seenColours) {
+      seenColours = made.coloursVersion;
+      shown = made.feelings;
+      feelings = feelingsFor(shown, HEADS[pair.head].feelings);
+      feelingAt(point, wanted, feelings);
+      for (let i = 0; i < wanted.ramp.length; i++) base.ramp[i] = wanted.ramp[i];
+      for (let i = 0; i < wanted.body.length; i++) base.body[i] = wanted.body[i];
     }
     // The head and body. A new pair starts from whatever is drawn at this moment.
     if (state.head !== pair.head || state.body !== pair.body) {
