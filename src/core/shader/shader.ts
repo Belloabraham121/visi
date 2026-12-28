@@ -8,7 +8,7 @@ import { BALL_GLSL } from "./ball-glsl.ts";
 import { SLICE } from "../parts/figure.ts";
 import { SAMPLES } from "../parts/heads.ts";
 import { BLOBS } from "../sprouts.ts";
-import { LOOK_HEAD, LOOK_SWITCH, LOOK_TOOLS } from "./looks/core-glsl.ts";
+import { LOOK_HEAD, LOOK_SWITCH, LOOK_TOOLS, LOOK_VORONOI } from "./looks/core-glsl.ts";
 import { HANDS_GLSL } from "./hands-glsl.ts";
 
 const f = (value: number) => value.toFixed(5);
@@ -18,12 +18,13 @@ attribute vec2 aPos;
 void main() { gl_Position = vec4(aPos, 0.0, 1.0); }
 `;
 
-export const FRAGMENT = /* glsl */ `
-#ifdef GL_OES_standard_derivatives
+function buildFragment(styled: boolean): string {
+  return /* glsl */ `
+${styled ? `#ifdef GL_OES_standard_derivatives
 #extension GL_OES_standard_derivatives : enable
 #endif
-precision highp float;
-${LOOK_HEAD}
+` : ""}precision highp float;
+${styled ? LOOK_HEAD : ""}
 const int BLOBS = ${BLOBS};
 
 uniform vec2 uRes;
@@ -417,8 +418,9 @@ vec4 bodyLayer(vec2 p, vec3 headAt, vec3 pivot, float soft, float needles, float
   return vec4(bodyColor * bodyAlpha, bodyAlpha);
 }
 
-${LOOK_TOOLS}
-${LOOK_SWITCH}
+${LOOK_VORONOI}
+${styled ? LOOK_TOOLS : ""}
+${styled ? LOOK_SWITCH : ""}
 
 void main() {
   gBodyDist = 1.0;
@@ -429,7 +431,7 @@ void main() {
   gHeadCover = 0.0;
   gEyeCore = 0.0;
   gHeadShare = vec3(0.0);
-  vec2 frag = lookCoord(gl_FragCoord.xy);
+  vec2 frag = ${styled ? "lookCoord(gl_FragCoord.xy)" : "gl_FragCoord.xy"};
   vec2 p = (frag - 0.5 * uRes) / uUnit - vec2(0.0, uLift);
   // A close portrait leans in about its centre. The bust leans in about the neck.
   vec2 root = uFace > 0.5 ? vec2(0.0) : vec2(0.0, uBody.x - 0.13);
@@ -755,7 +757,7 @@ void main() {
     }
   }
 
-  if (uLook < 0.5) {
+  ${styled ? `if (uLook < 0.5) {
     gl_FragColor = vec4(paint, alpha);
     return;
   }
@@ -763,9 +765,6 @@ void main() {
   L.paint = paint;
   L.alpha = alpha;
   L.colour = alpha > 1e-4 ? paint / alpha : vec3(0.0);
-  // A look's dots, strokes and grain are painted on the figure, not on the glass in front of it: they are read where
-  // the pixel is on the head (turning with it), on the body (moving with it) or on a hand, so they move as it moves.
-  // Kept in pixels, so a pattern's size on screen stays as it was.
   vec2 on = gHeadCover > 0.5 ? gHeadShare.xy * headR : gBodyAt;
   if (handCover > 0.5) on = handLocal(p, handHome, handSide) + vec2(3.1, 1.7);
   L.on = on;
@@ -774,7 +773,6 @@ void main() {
   L.res = uRes;
   L.px = px;
   L.p = p;
-  // The body is flat. For light it is bent round like part of a ball, as the waves are.
   L.normal = gHeadCover > 0.5 ? gNormal : waveAt(p);
   L.facing = gHeadCover > 0.5 ? gFacing : clamp(L.normal.z, 0.0, 1.0);
   L.head = gHeadCover;
@@ -786,7 +784,6 @@ void main() {
   L.bodyAt = gBodyAt;
   L.size = headR;
   L.time = uClock;
-  // A hand reads to the looks as a piece of body with an outline of its own.
   if (handCover > 0.5) {
     L.head = 0.0;
     L.body = handCover;
@@ -798,6 +795,11 @@ void main() {
     L.bodyDist = min(L.bodyDist, handDist);
   }
   vec4 looked = lookPaint(L);
-  gl_FragColor = vec4(looked.rgb * looked.a, looked.a);
+  gl_FragColor = vec4(looked.rgb * looked.a, looked.a);` : `gl_FragColor = vec4(paint, alpha);`}
 }
 `;
+}
+
+export const FRAGMENT_BASE = buildFragment(false);
+export const FRAGMENT_STYLED = buildFragment(true);
+export const FRAGMENT = FRAGMENT_STYLED;

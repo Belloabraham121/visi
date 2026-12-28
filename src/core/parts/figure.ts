@@ -35,7 +35,11 @@ const mix = (a: number, b: number, t: number) => a + (b - a) * t;
  * centred there that stays inside the head however a feeling squashes it.
  * A neck narrower than this ends inside the head at every turn.
  */
+const ROOM_CACHE = new WeakMap<Head, number>();
+
 export function roomOf(head: Head): number {
+  const cached = ROOM_CACHE.get(head);
+  if (cached !== undefined) return cached;
   let least = Infinity;
   for (let i = 0; i < SAMPLES; i++) {
     const y = -head.half + (2 * head.half * i) / (SAMPLES - 1);
@@ -47,7 +51,9 @@ export function roomOf(head: Head): number {
       least = Math.min(least, Math.hypot(head.widths[i] * Math.cos(a), y - head.pivot, back + head.widths[i] * deep * Math.sin(a)));
     }
   }
-  return least * SQUASH - EDGE;
+  const result = least * SQUASH - EDGE;
+  ROOM_CACHE.set(head, result);
+  return result;
 }
 
 /** A head may sit on a body when the body's neck is narrower than the room round the head's turning point. */

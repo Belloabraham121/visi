@@ -34,7 +34,7 @@ check("view settings stay off the canvas attributes", !html.includes("framing=")
 // What `npm pack` would put in the tarball.
 const [pack] = JSON.parse(execFileSync("npm", ["pack", "--dry-run", "--json", "--ignore-scripts"], { cwd: new URL("..", import.meta.url), encoding: "utf8" }));
 const paths = pack.files.map((file) => file.path);
-const stray = paths.filter((path) => !/^dist\/(core|react)\/.+\.(js|d\.ts)$/.test(path) && !["package.json", "LICENSE", "README.md"].includes(path));
+const stray = paths.filter((path) => !/^dist\/(core|react|lite|micro)\/.+\.(js|d\.ts)$/.test(path) && !["package.json", "LICENSE", "README.md"].includes(path));
 check("the package holds the build, the readme and the package file", stray.length === 0, stray.length ? `also ${stray.join(", ")}` : `${paths.length} files, ${Math.round(pack.unpackedSize / 1024)} kB unpacked`);
 check("the package holds the entry point and its types", paths.includes("dist/react/index.js") && paths.includes("dist/react/index.d.ts"));
 check("the package includes the licence and README", paths.includes("LICENSE") && paths.includes("README.md"));

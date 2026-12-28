@@ -7,7 +7,7 @@ import { BALL, BODY_PATCHES, BODY_SWAY, CHIN_DRAWN, DEFAULTS, DRIFT, FUR_HEIGHT,
 import { EASED, FEELINGS, FEELING_NAMES, copyFeeling, drifting, easeNumbers, feelEased, settleFeeling, settleNumbers, type Feeling } from "./feelings.ts";
 import { drawnFlow, drawnFront, flowing, rippleOn, waveShape, type Flowed } from "./follow-through.ts";
 import { faceFrame } from "./framing.ts";
-import { createProgram } from "./gl.ts";
+import { createProgram, getSharedRenderer, type Program, type SharedRenderer } from "./gl.ts";
 import { melting, newMelt } from "./melt.ts";
 import { feelingAt, feelingsFor } from "./pad.ts";
 import { labStamp } from "./lab.ts";
@@ -91,9 +91,19 @@ function motionAt(wanted: Feeling, settleAt?: number | null) {
  * a readable `state`. Throws when WebGL is missing or the shader fails.
  */
 export function mount(canvas: HTMLCanvasElement, incantly: { readonly state: IncantlyState }, options: MountOptions = {}): Mounted {
-  const gl = canvas.getContext("webgl", { antialias: false, premultipliedAlpha: true });
-  if (!gl) throw new Error("incantly: WebGL is not available");
-  const program = createProgram(gl);
+  const canShare = typeof document !== "undefined" && typeof document.createElement === "function";
+  const ctx = canShare ? canvas.getContext("2d") : null;
+  let directGl: WebGLRenderingContext | null = null;
+  let directProgram: Program | null = null;
+  if (ctx) {
+    // Ensure WebGL is available upfront (shares one offscreen context across all mascots on the page).
+    getSharedRenderer();
+  } else {
+    directGl = canvas.getContext("webgl", { antialias: false, premultipliedAlpha: true });
+    if (!directGl) throw new Error("incantly: WebGL is not available");
+    directProgram = createProgram(directGl);
+    directGl.clearColor(0, 0, 0, 0);
+  }
   const made = madeOf(incantly);
   const follows = made?.followPointer ?? true;
   // The feelings this incantly shows: the designed ones, or those with its colours option applied.
@@ -101,7 +111,6 @@ export function mount(canvas: HTMLCanvasElement, incantly: { readonly state: Inc
   let shown = made ? feelingsWith(made.colours) : FEELINGS;
   let seenColours = made?.coloursVersion ?? 0;
   if (shown.calm.ramp.length !== RAMP_STOPS * 3 || shown.calm.body.length !== PATCH_COUNT * 3) throw new Error("incantly: a feeling's colours do not match the shader");
-  gl.clearColor(0, 0, 0, 0);
 
   let live = options;
 
@@ -166,7 +175,11 @@ export function mount(canvas: HTMLCanvasElement, incantly: { readonly state: Inc
   const handsNow = { right: numbersOf(POSES.away.right), left: numbersOf(POSES.away.left), started: false };
   const bytes = new Uint8Array(SAMPLES * 3 * 4);
   let ranges = tableFor(figure, bytes);
-  program.table("uOutline", 0, ranges.width, ranges.height, ranges.bytes);
+  const outlineOwner = {};
+  let outlineVersion = 1;
+  if (directProgram) {
+    directProgram.table("uOutline", 0, ranges.width, ranges.height, ranges.bytes);
+  }
 
   // What it feels just now, part of the way between feelings while it changes.
   let point: Pad = incantly.state.feeling ?? incantly.state.restingMood;
@@ -240,10 +253,11 @@ export function mount(canvas: HTMLCanvasElement, incantly: { readonly state: Inc
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const width = Math.round(size.width * dpr);
     const height = Math.round(size.height * dpr);
+    if (width <= 0 || height <= 0) return;
     if (canvas.width !== width || canvas.height !== height) {
       canvas.width = width;
       canvas.height = height;
-      gl.viewport(0, 0, width, height);
+      directGl?.viewport(0, 0, width, height);
     }
 
     // Something made in the lab changed: its head is redrawn and its feelings are read again.
@@ -280,7 +294,8 @@ export function mount(canvas: HTMLCanvasElement, incantly: { readonly state: Inc
       morph = still ? 1 : Math.min(1, morph + dt / MORPH_TIME);
       figure = morph >= 1 ? to : mixFigures(from, to, smooth(morph));
       ranges = tableFor(figure, bytes);
-      program.table("uOutline", 0, ranges.width, ranges.height, ranges.bytes);
+      outlineVersion++;
+      directProgram?.table("uOutline", 0, ranges.width, ranges.height, ranges.bytes);
     }
 
     const temperament = CAT;
@@ -354,6 +369,19 @@ export function mount(canvas: HTMLCanvasElement, incantly: { readonly state: Inc
     // The eyes hold one place, then dart to another.
     const dart = feel.dart * Math.tanh(5 * Math.sin(clock * 2.3)) * (0.75 + 0.25 * Math.sin(clock * 0.9));
     const stretch = Math.exp(0.16 * pop + 0.05 * bounce);
+
+    const lookId = LOOKS[live.look ?? "none"] ?? 0;
+    const lookAmount = live.lookAmount ?? 1;
+    const styled = lookId >= 0.5 && lookAmount > 0;
+    let renderer: SharedRenderer | null = null;
+    let program: Program;
+    if (ctx) {
+      renderer = getSharedRenderer();
+      program = renderer.begin(width, height, styled);
+      renderer.syncOutline(outlineOwner, outlineVersion, ranges.width, ranges.height, ranges.bytes);
+    } else {
+      program = directProgram!;
+    }
 
     program.set("uRes", width, height);
     program.set("uRange", ranges.headRange, ranges.bodyRange);
@@ -623,15 +651,17 @@ export function mount(canvas: HTMLCanvasElement, incantly: { readonly state: Inc
     const landing = motion === 2 && !still ? -0.7 * Math.pow(1 - Math.abs(Math.sin(ballTime * 3.4)), 6) : 0;
     program.set("uWobble", melt.wobble + jelly + landing);
     program.set("uClock", clock);
-    // The art style.
-    program.set("uLook", LOOKS[live.look ?? "none"] ?? 0);
-    program.set("uLookAmount", live.lookAmount ?? 1);
-    program.set("uLookSize", live.lookSize ?? 1);
-    const ink = hexRgb(live.lookInk) ?? [0, 0, 0];
-    const paper = hexRgb(live.lookPaper) ?? [1, 1, 1];
-    program.set("uLookInk", ink[0], ink[1], ink[2]);
-    program.set("uLookPaper", paper[0], paper[1], paper[2]);
-    program.set("uLookOwn", hexRgb(live.lookInk) ? 1 : 0, hexRgb(live.lookPaper) ? 1 : 0);
+    // The art style (only bound when the styled shader is active or in direct WebGL mode).
+    if (styled || directProgram) {
+      program.set("uLook", lookId);
+      program.set("uLookAmount", lookAmount);
+      program.set("uLookSize", live.lookSize ?? 1);
+      const ink = hexRgb(live.lookInk) ?? [0, 0, 0];
+      const paper = hexRgb(live.lookPaper) ?? [1, 1, 1];
+      program.set("uLookInk", ink[0], ink[1], ink[2]);
+      program.set("uLookPaper", paper[0], paper[1], paper[2]);
+      program.set("uLookOwn", hexRgb(live.lookInk) ? 1 : 0, hexRgb(live.lookPaper) ? 1 : 0);
+    }
     // The spikes a wave has raised slide late with the head, as the colours do.
     program.set("uWaveA", wave.x, wave.y, wave.z, drawnFront(wave, layers));
     program.set("uWaveB", leaving.x, leaving.y, leaving.z, drawnFront(leaving, layers));
@@ -639,25 +669,85 @@ export function mount(canvas: HTMLCanvasElement, incantly: { readonly state: Inc
     const ballSpikes = (state.ball?.surface ?? "spikes") === "spikes" ? 1 : 0;
     program.set("uSpike", BALL.spikeGap * p.spikeSize * feel.furFine, ballSpikes * radius * BALL.spikeHeight * spikiness * (0.8 + 0.2 * mind.interest) * (0.6 + 0.4 * Math.min(feel.fur, 1.5)), waveLength);
 
-    gl.clear(gl.COLOR_BUFFER_BIT);
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    if (renderer && ctx) {
+      renderer.draw();
+      ctx.clearRect(0, 0, width, height);
+      ctx.drawImage(
+        renderer.canvas,
+        0,
+        renderer.canvas.height - height,
+        width,
+        height,
+        0,
+        0,
+        width,
+        height,
+      );
+    } else if (directGl) {
+      directGl.clear(directGl.COLOR_BUFFER_BIT);
+      directGl.drawArrays(directGl.TRIANGLES, 0, 3);
+    }
+  };
+
+  let visible = true;
+  let destroyed = false;
+
+  const schedule = () => {
+    if (destroyed || raf || !visible || (typeof document !== "undefined" && document.hidden)) return;
+    last = 0;
+    raf = requestAnimationFrame(frame);
+  };
+  const pause = () => {
+    if (!raf) return;
+    cancelAnimationFrame(raf);
+    raf = 0;
   };
 
   const frame = (now: number) => {
+    raf = 0;
+    if (destroyed || !visible || (typeof document !== "undefined" && document.hidden)) return;
     // Capped, so a late first frame or a backgrounded tab cannot skip the easing.
     const dt = Math.min((now - (last || now)) / 1000, 0.1);
     last = now;
     step(dt);
-    raf = requestAnimationFrame(frame);
+    if (!destroyed && visible && !(typeof document !== "undefined" && document.hidden)) {
+      raf = requestAnimationFrame(frame);
+    }
   };
-  raf = requestAnimationFrame(frame);
+
+  const onVisibility = () => {
+    if (typeof document !== "undefined" && document.hidden) pause();
+    else schedule();
+  };
+  if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
+    document.addEventListener("visibilitychange", onVisibility);
+  }
+
+  let observer: IntersectionObserver | null = null;
+  if (ctx && typeof IntersectionObserver !== "undefined") {
+    observer = new IntersectionObserver((entries) => {
+      const entry = entries[entries.length - 1];
+      if (!entry) return;
+      visible = entry.isIntersecting;
+      if (visible) schedule();
+      else pause();
+    });
+    observer.observe(canvas);
+  }
+
+  schedule();
 
   return {
     update(next) {
       live = next;
     },
     destroy() {
-      cancelAnimationFrame(raf);
+      destroyed = true;
+      pause();
+      observer?.disconnect();
+      if (typeof document !== "undefined" && typeof document.removeEventListener === "function") {
+        document.removeEventListener("visibilitychange", onVisibility);
+      }
       made?.live.asked.delete(onAsked);
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerdown", onMove);
