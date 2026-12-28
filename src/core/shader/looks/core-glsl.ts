@@ -15,6 +15,28 @@ uniform vec3 uLookPaper;    // a second colour: paper, background, the second pr
 uniform vec2 uLookOwn;      // 1 where the person picked uLookInk and uLookPaper
 `;
 
+/** Voronoi helper shared by both the base ball shader and styled looks. */
+export const LOOK_VORONOI = /* glsl */ `
+vec2 lookHash2(vec2 p) { return fract(sin(vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)))) * 43758.5453); }
+vec4 lookVoronoi(vec2 p) {
+  vec2 g = floor(p);
+  vec2 f = fract(p);
+  float d1 = 8.0;
+  float d2 = 8.0;
+  vec2 id = vec2(0.0);
+  for (int y = -1; y <= 1; y++) {
+    for (int x = -1; x <= 1; x++) {
+      vec2 o = vec2(float(x), float(y));
+      vec2 c = o + lookHash2(g + o);
+      float d = length(c - f);
+      if (d < d1) { d2 = d1; d1 = d; id = g + o; }
+      else if (d < d2) { d2 = d; }
+    }
+  }
+  return vec4(d1, 0.5 * (d2 - d1), id);
+}
+`;
+
 /** Shared helpers and the Look record. Comes after the figure's globals, before main. */
 export const LOOK_TOOLS = /* glsl */ `
 // What a look knows about one pixel.
@@ -45,7 +67,6 @@ const vec3 LOOK_LIGHT = vec3(-0.45, 0.65, 0.62);
 
 float lookLuma(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
 float lookHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123); }
-vec2 lookHash2(vec2 p) { return fract(sin(vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)))) * 43758.5453); }
 float lookNoise(vec2 p) {
   vec2 i = floor(p);
   vec2 f = fract(p);
@@ -57,24 +78,6 @@ float lookFbm(vec2 p) {
   float a = 0.5;
   for (int i = 0; i < 4; i++) { v += a * lookNoise(p); p = p * 2.03 + 17.0; a *= 0.5; }
   return v;
-}
-// The nearest and second nearest cell centre of a jittered grid: x nearest distance, y distance to the edge between cells, zw the nearest cell's id.
-vec4 lookVoronoi(vec2 p) {
-  vec2 g = floor(p);
-  vec2 f = fract(p);
-  float d1 = 8.0;
-  float d2 = 8.0;
-  vec2 id = vec2(0.0);
-  for (int y = -1; y <= 1; y++) {
-    for (int x = -1; x <= 1; x++) {
-      vec2 o = vec2(float(x), float(y));
-      vec2 c = o + lookHash2(g + o);
-      float d = length(c - f);
-      if (d < d1) { d2 = d1; d1 = d; id = g + o; }
-      else if (d < d2) { d2 = d; }
-    }
-  }
-  return vec4(d1, 0.5 * (d2 - d1), id);
 }
 // Lambert light from the upper left, 0 to 1.
 float lookLight(vec3 n) { return clamp(dot(normalize(n), normalize(LOOK_LIGHT)), 0.0, 1.0); }
@@ -88,11 +91,6 @@ float lookDots(vec2 frag, float size, float angle, float value) {
   vec2 cell = fract(q) - 0.5;
   float radius = sqrt(clamp(value, 0.0, 1.0)) * 0.62;
   return 1.0 - smoothstep(radius - 0.08, radius + 0.08, length(cell));
-}
-// Parallel lines 'size' pixels apart at 'angle': 1 on a line whose thickness grows with 'value'.
-float lookHatch(vec2 frag, float size, float angle, float value) {
-  float d = abs(fract(dot(frag, vec2(cos(angle), sin(angle))) / size) - 0.5) * 2.0;
-  return 1.0 - smoothstep(value - 0.15, value + 0.15, d);
 }
 // How close the pixel is to the figure's outline, in pixels. 0 on the line. Inside the head it uses the silhouette's slope.
 float lookEdgePx(Look L) {

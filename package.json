@@ -1,6 +1,6 @@
 {
   "name": "incantly-mascot",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Incantly's mascot: a living character for your agent, with feelings, hands, dances, a mouth and 41 art styles.",
   "keywords": [
     "react",
@@ -32,6 +32,14 @@
     ".": {
       "types": "./dist/react/index.d.ts",
       "default": "./dist/react/index.js"
+    },
+    "./lite": {
+      "types": "./dist/lite/index.d.ts",
+      "default": "./dist/lite/index.js"
+    },
+    "./micro": {
+      "types": "./dist/micro/index.d.ts",
+      "default": "./dist/micro/index.js"
     }
   },
   "files": [
@@ -39,7 +47,7 @@
   ],
   "sideEffects": false,
   "scripts": {
-    "build": "node -e \"fs.rmSync('dist', { recursive: true, force: true })\" && tsc -p tsconfig.build.json",
+    "build": "node -e \"fs.rmSync('dist', { recursive: true, force: true })\" && tsc -p tsconfig.build.json && node scripts/compact-glsl.mjs",
     "prepack": "npm run build",
     "typecheck": "tsc --noEmit",
     "test": "node scripts/accents-test.mjs && node scripts/feel-test.mjs && node scripts/calls-test.mjs && node scripts/dances-test.mjs",
